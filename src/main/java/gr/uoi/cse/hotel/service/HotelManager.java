@@ -26,7 +26,7 @@ public class HotelManager {
 	private final List<String> outbox = new CopyOnWriteArrayList<>();
 
 	public HotelManager(RoomRepository r, GuestRepository g, ReservationRepository b, PaymentRepository p,
-			EventRepository e) {
+						EventRepository e) {
 		rooms = r;
 		guests = g;
 		reservations = b;
@@ -36,7 +36,7 @@ public class HotelManager {
 	}
 
 	public List<Reservation> searchReservations(String query, String status, LocalDate from, LocalDate to,
-			String source, boolean unpaidOnly) {
+												String source, boolean unpaidOnly) {
 
 		List<Reservation> result = new ArrayList<>(reservations.findAllByOrderByCheckInDateDesc());
 
@@ -68,7 +68,7 @@ public class HotelManager {
 
 		if (unpaidOnly)
 			result = result.stream().filter(
-					x -> x.getPaymentStatus() != PaymentStatus.PAID && x.getStatus() != ReservationStatus.CANCELLED)
+							x -> x.getPaymentStatus() != PaymentStatus.PAID && x.getStatus() != ReservationStatus.CANCELLED)
 					.toList();
 
 		return result;
@@ -76,7 +76,7 @@ public class HotelManager {
 	}
 
 	public BigDecimal quoteReservation(Long roomId, LocalDate checkIn, LocalDate checkOut, int adults, int children,
-			boolean breakfast, boolean parking, boolean transfer, String promoCode, boolean vip) {
+									   boolean breakfast, boolean parking, boolean transfer, String promoCode, boolean vip) {
 
 		if (roomId == null)
 			throw new IllegalArgumentException("Room is required");
@@ -89,48 +89,15 @@ public class HotelManager {
 		if (adults < 1 || adults + children > room.getCapacity())
 			throw new IllegalArgumentException("Guest count exceeds room capacity");
 
-		long nights = Duration.between(checkIn.atStartOfDay(), checkOut.atStartOfDay()).toDays();
-		BigDecimal roomAmount = BigDecimal.ZERO;
-
-		for (int i = 0; i < nights; i++) {
-			LocalDate day = checkIn.plusDays(i);
-			BigDecimal rate = room.getBasePrice();
-			int month = day.getMonthValue();
-			if (month == 7 || month == 8)
-				rate = rate.multiply(new BigDecimal("1.40"));
-			else if (month == 6 || month == 9)
-				rate = rate.multiply(new BigDecimal("1.20"));
-			if (day.getDayOfWeek() == DayOfWeek.FRIDAY || day.getDayOfWeek() == DayOfWeek.SATURDAY)
-				rate = rate.multiply(new BigDecimal("1.15"));
-			roomAmount = roomAmount.add(rate);
-
-		}
-
-		BigDecimal extras = BigDecimal.ZERO;
-		if (breakfast)
-			extras = extras.add(new BigDecimal(12 * (adults + children) * nights));
-		if (parking)
-			extras = extras.add(new BigDecimal(8 * nights));
-		if (transfer)
-			extras = extras.add(new BigDecimal("45"));
-
-		BigDecimal subtotal = roomAmount.add(extras);
-		BigDecimal discount = BigDecimal.ZERO;
-		if (vip)
-			discount = discount.add(subtotal.multiply(new BigDecimal("0.10")));
-		if ("SUMMER10".equalsIgnoreCase(promoCode))
-			discount = discount.add(roomAmount.multiply(new BigDecimal("0.10")));
-		if (nights >= 7)
-			discount = discount.add(roomAmount.multiply(new BigDecimal("0.07")));
-
-		return subtotal.subtract(discount).setScale(2, RoundingMode.HALF_UP);
+		return calculatePrice(room, checkIn, checkOut, adults + children, breakfast, parking, transfer, promoCode,
+				vip).total();
 
 	}
 
 	public Reservation createReservation(Long guestId, Long roomId, LocalDate checkIn, LocalDate checkOut, int adults,
-			int children, boolean breakfast, boolean parking, boolean airportTransfer, String specialRequests,
-			String source, String promoCode, BigDecimal deposit, String paymentMethod, String actor,
-			boolean sendConfirmation) {
+										 int children, boolean breakfast, boolean parking, boolean airportTransfer, String specialRequests,
+										 String source, String promoCode, BigDecimal deposit, String paymentMethod, String actor,
+										 boolean sendConfirmation) {
 
 		List<String> errors = new ArrayList<>();
 
@@ -175,40 +142,8 @@ public class HotelManager {
 		if (!reservations.overlapping(roomId, checkIn, checkOut).isEmpty())
 			throw new IllegalStateException("Room is not available for these dates");
 
-		long nights = Duration.between(checkIn.atStartOfDay(), checkOut.atStartOfDay()).toDays();
-		BigDecimal roomAmount = BigDecimal.ZERO;
-
-		for (int i = 0; i < nights; i++) {
-			LocalDate day = checkIn.plusDays(i);
-			BigDecimal rate = room.getBasePrice();
-			int month = day.getMonthValue();
-			if (month == 7 || month == 8)
-				rate = rate.multiply(new BigDecimal("1.40"));
-			else if (month == 6 || month == 9)
-				rate = rate.multiply(new BigDecimal("1.20"));
-			if (day.getDayOfWeek() == DayOfWeek.FRIDAY || day.getDayOfWeek() == DayOfWeek.SATURDAY)
-				rate = rate.multiply(new BigDecimal("1.15"));
-			roomAmount = roomAmount.add(rate);
-
-		}
-
-		BigDecimal extras = BigDecimal.ZERO;
-		if (breakfast)
-			extras = extras.add(new BigDecimal(12 * (adults + children) * nights));
-		if (parking)
-			extras = extras.add(new BigDecimal(8 * nights));
-		if (airportTransfer)
-			extras = extras.add(new BigDecimal("45"));
-
-		BigDecimal subtotal = roomAmount.add(extras);
-		BigDecimal discount = BigDecimal.ZERO;
-		if (guest.isVip())
-			discount = discount.add(subtotal.multiply(new BigDecimal("0.10")));
-		if ("SUMMER10".equalsIgnoreCase(promoCode))
-			discount = discount.add(roomAmount.multiply(new BigDecimal("0.10")));
-		if (nights >= 7)
-			discount = discount.add(roomAmount.multiply(new BigDecimal("0.07")));
-		BigDecimal total = subtotal.subtract(discount).setScale(2, RoundingMode.HALF_UP);
+		PriceBreakdown price = calculatePrice(room, checkIn, checkOut, adults + children, breakfast, parking,
+				airportTransfer, promoCode, guest.isVip());
 
 		LocalDateTime now = LocalDateTime.now();
 		Reservation r = new Reservation();
@@ -224,10 +159,10 @@ public class HotelManager {
 		r.setAirportTransfer(airportTransfer);
 		r.setSpecialRequests(clean(specialRequests));
 		r.setSource(source);
-		r.setRoomAmount(roomAmount.setScale(2, RoundingMode.HALF_UP));
-		r.setExtrasAmount(extras);
-		r.setDiscountAmount(discount.setScale(2, RoundingMode.HALF_UP));
-		r.setTotalAmount(total);
+		r.setRoomAmount(price.roomAmount());
+		r.setExtrasAmount(price.extras());
+		r.setDiscountAmount(price.discount());
+		r.setTotalAmount(price.total());
 		r.setPaidAmount(BigDecimal.ZERO);
 		r.setPaymentStatus(PaymentStatus.UNPAID);
 		r.setStatus(deposit != null && deposit.compareTo(BigDecimal.ZERO) > 0 ? ReservationStatus.CONFIRMED
@@ -240,19 +175,19 @@ public class HotelManager {
 			recordPaymentInternal(r, deposit, paymentMethod, "DEPOSIT-" + r.getCode(), actor);
 
 		events.save(new HotelEvent("RESERVATION", r.getId(), "CREATED", actor,
-				"room=" + room.getNumber() + ", total=" + total, now));
+				"room=" + room.getNumber() + ", total=" + price.total(), now));
 
 		if (sendConfirmation)
 			outbox.add("TO=" + guest.getEmail() + "|SUBJECT=Reservation " + r.getCode() + "|BODY=Stay " + checkIn
-					+ " to " + checkOut + ", total EUR " + total);
+					+ " to " + checkOut + ", total EUR " + price.total());
 
 		return r;
 
 	}
 
 	public Reservation updateReservation(Long id, Long roomId, LocalDate checkIn, LocalDate checkOut, int adults,
-			int children, boolean breakfast, boolean parking, boolean airportTransfer, String specialRequests,
-			String source, String promoCode, String actor, boolean notifyGuest) {
+										 int children, boolean breakfast, boolean parking, boolean airportTransfer, String specialRequests,
+										 String source, String promoCode, String actor, boolean notifyGuest) {
 
 		Reservation r = getReservation(id);
 		List<String> errors = new ArrayList<>();
@@ -292,43 +227,12 @@ public class HotelManager {
 		if (reservations.overlapping(roomId, checkIn, checkOut).stream().anyMatch(x -> !x.getId().equals(id)))
 			throw new IllegalStateException("Room is not available for these dates");
 
-		long nights = Duration.between(checkIn.atStartOfDay(), checkOut.atStartOfDay()).toDays();
-		BigDecimal roomAmount = BigDecimal.ZERO;
-
-		for (int i = 0; i < nights; i++) {
-			LocalDate day = checkIn.plusDays(i);
-			BigDecimal rate = room.getBasePrice();
-			int month = day.getMonthValue();
-			if (month == 7 || month == 8)
-				rate = rate.multiply(new BigDecimal("1.40"));
-			else if (month == 6 || month == 9)
-				rate = rate.multiply(new BigDecimal("1.20"));
-			if (day.getDayOfWeek() == DayOfWeek.FRIDAY || day.getDayOfWeek() == DayOfWeek.SATURDAY)
-				rate = rate.multiply(new BigDecimal("1.15"));
-			roomAmount = roomAmount.add(rate);
-
-		}
-
-		BigDecimal extras = BigDecimal.ZERO;
-		if (breakfast)
-			extras = extras.add(new BigDecimal(12 * (adults + children) * nights));
-		if (parking)
-			extras = extras.add(new BigDecimal(8 * nights));
-		if (airportTransfer)
-			extras = extras.add(new BigDecimal("45"));
-		BigDecimal subtotal = roomAmount.add(extras);
-		BigDecimal discount = BigDecimal.ZERO;
-		if (r.getGuest().isVip())
-			discount = discount.add(subtotal.multiply(new BigDecimal("0.10")));
-		if ("SUMMER10".equalsIgnoreCase(promoCode))
-			discount = discount.add(roomAmount.multiply(new BigDecimal("0.10")));
-		if (nights >= 7)
-			discount = discount.add(roomAmount.multiply(new BigDecimal("0.07")));
-		BigDecimal total = subtotal.subtract(discount).setScale(2, RoundingMode.HALF_UP);
+		PriceBreakdown price = calculatePrice(room, checkIn, checkOut, adults + children, breakfast, parking,
+				airportTransfer, promoCode, r.getGuest().isVip());
 
 		String changes = "room=" + r.getRoom().getNumber() + "->" + room.getNumber() + ", dates=" + r.getCheckInDate()
 				+ "/" + r.getCheckOutDate() + "->" + checkIn + "/" + checkOut + ", total=" + r.getTotalAmount() + "->"
-				+ total;
+				+ price.total();
 
 		r.setRoom(room);
 		r.setCheckInDate(checkIn);
@@ -340,10 +244,10 @@ public class HotelManager {
 		r.setAirportTransfer(airportTransfer);
 		r.setSpecialRequests(clean(specialRequests));
 		r.setSource(source);
-		r.setRoomAmount(roomAmount.setScale(2, RoundingMode.HALF_UP));
-		r.setExtrasAmount(extras);
-		r.setDiscountAmount(discount.setScale(2, RoundingMode.HALF_UP));
-		r.setTotalAmount(total);
+		r.setRoomAmount(price.roomAmount());
+		r.setExtrasAmount(price.extras());
+		r.setDiscountAmount(price.discount());
+		r.setTotalAmount(price.total());
 		r.setUpdatedAt(LocalDateTime.now());
 		reservations.save(r);
 		events.save(new HotelEvent("RESERVATION", id, "UPDATED", actor, changes, LocalDateTime.now()));
@@ -354,7 +258,7 @@ public class HotelManager {
 	}
 
 	public Reservation cancelReservation(Long id, String reason, boolean waiveFee, boolean refund, String actor,
-			boolean notifyGuest) {
+										 boolean notifyGuest) {
 
 		Reservation r = getReservation(id);
 		if (r.getStatus() == ReservationStatus.CHECKED_IN || r.getStatus() == ReservationStatus.CHECKED_OUT)
@@ -403,7 +307,7 @@ public class HotelManager {
 	}
 
 	public Reservation checkIn(Long id, int actualAdults, int actualChildren, String documentNumber,
-			boolean roomInspected, String notes, String actor, boolean sendWelcome) {
+							   boolean roomInspected, String notes, String actor, boolean sendWelcome) {
 
 		Reservation r = getReservation(id);
 		if (r.getStatus() != ReservationStatus.CONFIRMED)
@@ -437,7 +341,7 @@ public class HotelManager {
 	}
 
 	public Reservation checkOut(Long id, BigDecimal minibar, BigDecimal damages, BigDecimal lateFee,
-			String paymentMethod, String paymentReference, String actor, boolean emailInvoice) {
+								String paymentMethod, String paymentReference, String actor, boolean emailInvoice) {
 
 		Reservation r = getReservation(id);
 		if (r.getStatus() != ReservationStatus.CHECKED_IN)
@@ -469,7 +373,7 @@ public class HotelManager {
 	}
 
 	public Payment recordPayment(Long id, BigDecimal amount, String method, String reference, String actor,
-			boolean sendReceipt) {
+								 boolean sendReceipt) {
 		Reservation r = getReservation(id);
 		Payment p = recordPaymentInternal(r, amount, method, reference, actor);
 		if (sendReceipt)
@@ -480,7 +384,7 @@ public class HotelManager {
 	}
 
 	private Payment recordPaymentInternal(Reservation r, BigDecimal amount, String method, String reference,
-			String actor) {
+										  String actor) {
 		if (amount == null || amount.signum() <= 0)
 			throw new IllegalArgumentException("Payment amount must be positive");
 		if (method == null || !List.of("CASH", "CARD", "BANK_TRANSFER").contains(method))
@@ -501,7 +405,7 @@ public class HotelManager {
 	}
 
 	public Guest createGuest(String firstName, String lastName, String email, String phone, String country,
-			String documentNumber, boolean vip, String actor, boolean sendWelcome) {
+							 String documentNumber, boolean vip, String actor, boolean sendWelcome) {
 		List<String> e = new ArrayList<>();
 		if (firstName == null || firstName.trim().length() < 2)
 			e.add("First name must contain at least 2 characters");
@@ -530,7 +434,7 @@ public class HotelManager {
 	}
 
 	public Guest updateGuest(Long id, String firstName, String lastName, String email, String phone, String country,
-			String documentNumber, boolean vip, String actor, boolean sendNotice) {
+							 String documentNumber, boolean vip, String actor, boolean sendNotice) {
 		Guest g = getGuest(id);
 		List<String> e = new ArrayList<>();
 		if (firstName == null || firstName.trim().length() < 2)
@@ -565,7 +469,7 @@ public class HotelManager {
 	}
 
 	public String managementReport(LocalDate from, LocalDate to, boolean includeCancelled, boolean details,
-			String format) {
+								   String format) {
 		if (from == null || to == null || to.isBefore(from))
 			throw new IllegalArgumentException("Invalid report dates");
 		List<Reservation> list = reservations.findAllByOrderByCheckInDateDesc().stream()
@@ -574,7 +478,7 @@ public class HotelManager {
 		BigDecimal revenue = list.stream().filter(r -> r.getStatus() != ReservationStatus.CANCELLED)
 				.map(Reservation::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
 		long nights = list.stream().mapToLong(
-				r -> Duration.between(r.getCheckInDate().atStartOfDay(), r.getCheckOutDate().atStartOfDay()).toDays())
+						r -> Duration.between(r.getCheckInDate().atStartOfDay(), r.getCheckOutDate().atStartOfDay()).toDays())
 				.sum();
 		StringBuilder b = new StringBuilder();
 		if ("CSV".equalsIgnoreCase(format)) {
@@ -658,6 +562,72 @@ public class HotelManager {
 
 	public void clearOutbox() {
 		outbox.clear();
+
+	}
+
+	private record PriceBreakdown(BigDecimal roomAmount, BigDecimal extras, BigDecimal discount, BigDecimal total) {
+	}
+
+	private PriceBreakdown calculatePrice(Room room, LocalDate checkIn, LocalDate checkOut, int guestCount,
+										  boolean breakfast, boolean parking, boolean transfer, String promoCode, boolean vip) {
+
+		long nights = Duration.between(checkIn.atStartOfDay(), checkOut.atStartOfDay()).toDays();
+		BigDecimal roomAmount = calculateRoomAmount(room.getBasePrice(), checkIn, nights);
+		BigDecimal extras = calculateExtras(guestCount, nights, breakfast, parking, transfer);
+		BigDecimal subtotal = roomAmount.add(extras);
+		BigDecimal discount = calculateDiscount(subtotal, roomAmount, nights, promoCode, vip);
+		BigDecimal total = subtotal.subtract(discount).setScale(2, RoundingMode.HALF_UP);
+
+		return new PriceBreakdown(roomAmount.setScale(2, RoundingMode.HALF_UP), extras,
+				discount.setScale(2, RoundingMode.HALF_UP), total);
+
+	}
+
+	private BigDecimal calculateRoomAmount(BigDecimal basePrice, LocalDate checkIn, long nights) {
+		BigDecimal amount = BigDecimal.ZERO;
+		for (int i = 0; i < nights; i++) {
+			amount = amount.add(nightlyRate(basePrice, checkIn.plusDays(i)));
+		}
+		return amount;
+
+	}
+
+	private BigDecimal nightlyRate(BigDecimal basePrice, LocalDate day) {
+		BigDecimal rate = basePrice;
+		int month = day.getMonthValue();
+		if (month == 7 || month == 8)
+			rate = rate.multiply(new BigDecimal("1.40"));
+		else if (month == 6 || month == 9)
+			rate = rate.multiply(new BigDecimal("1.20"));
+		if (day.getDayOfWeek() == DayOfWeek.FRIDAY || day.getDayOfWeek() == DayOfWeek.SATURDAY)
+			rate = rate.multiply(new BigDecimal("1.15"));
+		return rate;
+
+	}
+
+	private BigDecimal calculateExtras(int guestCount, long nights, boolean breakfast, boolean parking,
+									   boolean transfer) {
+		BigDecimal extras = BigDecimal.ZERO;
+		if (breakfast)
+			extras = extras.add(new BigDecimal(12 * guestCount * nights));
+		if (parking)
+			extras = extras.add(new BigDecimal(8 * nights));
+		if (transfer)
+			extras = extras.add(new BigDecimal("45"));
+		return extras;
+
+	}
+
+	private BigDecimal calculateDiscount(BigDecimal subtotal, BigDecimal roomAmount, long nights, String promoCode,
+										 boolean vip) {
+		BigDecimal discount = BigDecimal.ZERO;
+		if (vip)
+			discount = discount.add(subtotal.multiply(new BigDecimal("0.10")));
+		if ("SUMMER10".equalsIgnoreCase(promoCode))
+			discount = discount.add(roomAmount.multiply(new BigDecimal("0.10")));
+		if (nights >= 7)
+			discount = discount.add(roomAmount.multiply(new BigDecimal("0.07")));
+		return discount;
 
 	}
 
