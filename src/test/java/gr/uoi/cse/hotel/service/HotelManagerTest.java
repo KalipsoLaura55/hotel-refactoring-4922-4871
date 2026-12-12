@@ -18,13 +18,16 @@ class HotelManagerTest {
 	PaymentRepository payments = mock(PaymentRepository.class);
 	EventRepository events = mock(EventRepository.class);
 	HotelManager manager;
+	PricingCalculator pricing = new PricingCalculator();
+	AuditLog audit;
 
 	Room room;
 	Guest guest;
 
 	@BeforeEach
 	void setup() {
-		manager = new HotelManager(rooms, guests, reservations, payments, events);
+		audit = new AuditLog(events);
+		manager = new HotelManager(rooms, guests, reservations, payments, audit, pricing);
 		room = new Room("102", RoomType.DOUBLE, 2, new BigDecimal("100"));
 		guest = new Guest("Maria", "Doe", "maria@example.com", "6900000000", "Greece", "AA123");
 		when(rooms.findById(1L)).thenReturn(Optional.of(room));
@@ -100,7 +103,7 @@ class HotelManagerTest {
 		assertEquals(ReservationStatus.PENDING, result.getStatus());
 		assertEquals(PaymentStatus.UNPAID, result.getPaymentStatus());
 		assertEquals(BigDecimal.ZERO, result.getPaidAmount());
-		assertEquals(1, manager.outbox().size());
+		assertEquals(1, audit.queuedEmails().size());
 		verify(events).save(any(HotelEvent.class));
 
 	}

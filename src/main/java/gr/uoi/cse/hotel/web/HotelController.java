@@ -1,6 +1,7 @@
 package gr.uoi.cse.hotel.web;
 
 import gr.uoi.cse.hotel.model.*;
+import gr.uoi.cse.hotel.service.AuditLog;
 import gr.uoi.cse.hotel.service.HotelManager;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
@@ -14,10 +15,12 @@ import java.time.LocalDate;
 @Controller
 public class HotelController {
 
+	private final AuditLog audit;
 	private final HotelManager manager;
 
-	public HotelController(HotelManager m) {
+	public HotelController(HotelManager m, AuditLog audit) {
 		manager = m;
+		this.audit = audit;
 
 	}
 
@@ -32,11 +35,11 @@ public class HotelController {
 
 	@GetMapping("/reservations")
 	public String reservations(@RequestParam(required = false) String query,
-			@RequestParam(defaultValue = "ALL") String status,
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-			@RequestParam(defaultValue = "ALL") String source, @RequestParam(defaultValue = "false") boolean unpaidOnly,
-			Model m) {
+							   @RequestParam(defaultValue = "ALL") String status,
+							   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+							   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+							   @RequestParam(defaultValue = "ALL") String source, @RequestParam(defaultValue = "false") boolean unpaidOnly,
+							   Model m) {
 		m.addAttribute("reservations", manager.searchReservations(query, status, from, to, source, unpaidOnly));
 		m.addAttribute("statuses", ReservationStatus.values());
 		return "reservations";
@@ -52,16 +55,16 @@ public class HotelController {
 
 	@PostMapping("/reservations")
 	public String create(@RequestParam Long guestId, @RequestParam Long roomId,
-			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkIn,
-			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut, @RequestParam int adults,
-			@RequestParam(defaultValue = "0") int children, @RequestParam(defaultValue = "false") boolean breakfast,
-			@RequestParam(defaultValue = "false") boolean parking,
-			@RequestParam(defaultValue = "false") boolean airportTransfer,
-			@RequestParam(required = false) String specialRequests, @RequestParam String source,
-			@RequestParam(required = false) String promoCode, @RequestParam(defaultValue = "0") BigDecimal deposit,
-			@RequestParam(defaultValue = "CARD") String paymentMethod,
-			@RequestParam(defaultValue = "reception") String actor,
-			@RequestParam(defaultValue = "true") boolean sendConfirmation, RedirectAttributes f) {
+						 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkIn,
+						 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut, @RequestParam int adults,
+						 @RequestParam(defaultValue = "0") int children, @RequestParam(defaultValue = "false") boolean breakfast,
+						 @RequestParam(defaultValue = "false") boolean parking,
+						 @RequestParam(defaultValue = "false") boolean airportTransfer,
+						 @RequestParam(required = false) String specialRequests, @RequestParam String source,
+						 @RequestParam(required = false) String promoCode, @RequestParam(defaultValue = "0") BigDecimal deposit,
+						 @RequestParam(defaultValue = "CARD") String paymentMethod,
+						 @RequestParam(defaultValue = "reception") String actor,
+						 @RequestParam(defaultValue = "true") boolean sendConfirmation, RedirectAttributes f) {
 		try {
 			Reservation r = manager.createReservation(guestId, roomId, checkIn, checkOut, adults, children, breakfast,
 					parking, airportTransfer, specialRequests, source, promoCode, deposit, paymentMethod, actor,
@@ -95,14 +98,14 @@ public class HotelController {
 
 	@PostMapping("/reservations/{id}")
 	public String update(@PathVariable Long id, @RequestParam Long roomId,
-			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkIn,
-			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut, @RequestParam int adults,
-			@RequestParam(defaultValue = "0") int children, @RequestParam(defaultValue = "false") boolean breakfast,
-			@RequestParam(defaultValue = "false") boolean parking,
-			@RequestParam(defaultValue = "false") boolean airportTransfer,
-			@RequestParam(required = false) String specialRequests, @RequestParam String source,
-			@RequestParam(required = false) String promoCode, @RequestParam(defaultValue = "reception") String actor,
-			@RequestParam(defaultValue = "true") boolean notifyGuest, RedirectAttributes f) {
+						 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkIn,
+						 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut, @RequestParam int adults,
+						 @RequestParam(defaultValue = "0") int children, @RequestParam(defaultValue = "false") boolean breakfast,
+						 @RequestParam(defaultValue = "false") boolean parking,
+						 @RequestParam(defaultValue = "false") boolean airportTransfer,
+						 @RequestParam(required = false) String specialRequests, @RequestParam String source,
+						 @RequestParam(required = false) String promoCode, @RequestParam(defaultValue = "reception") String actor,
+						 @RequestParam(defaultValue = "true") boolean notifyGuest, RedirectAttributes f) {
 		try {
 			manager.updateReservation(id, roomId, checkIn, checkOut, adults, children, breakfast, parking,
 					airportTransfer, specialRequests, source, promoCode, actor, notifyGuest);
@@ -119,9 +122,9 @@ public class HotelController {
 
 	@PostMapping("/reservations/{id}/cancel")
 	public String cancel(@PathVariable Long id, @RequestParam String reason,
-			@RequestParam(defaultValue = "false") boolean waiveFee, @RequestParam(defaultValue = "true") boolean refund,
-			@RequestParam(defaultValue = "reception") String actor,
-			@RequestParam(defaultValue = "true") boolean notifyGuest, RedirectAttributes f) {
+						 @RequestParam(defaultValue = "false") boolean waiveFee, @RequestParam(defaultValue = "true") boolean refund,
+						 @RequestParam(defaultValue = "reception") String actor,
+						 @RequestParam(defaultValue = "true") boolean notifyGuest, RedirectAttributes f) {
 		try {
 			manager.cancelReservation(id, reason, waiveFee, refund, actor, notifyGuest);
 			f.addFlashAttribute("message", "Reservation cancelled");
@@ -136,10 +139,10 @@ public class HotelController {
 
 	@PostMapping("/reservations/{id}/check-in")
 	public String checkIn(@PathVariable Long id, @RequestParam int actualAdults,
-			@RequestParam(defaultValue = "0") int actualChildren, @RequestParam String documentNumber,
-			@RequestParam(defaultValue = "false") boolean roomInspected, @RequestParam(required = false) String notes,
-			@RequestParam(defaultValue = "reception") String actor,
-			@RequestParam(defaultValue = "true") boolean sendWelcome, RedirectAttributes f) {
+						  @RequestParam(defaultValue = "0") int actualChildren, @RequestParam String documentNumber,
+						  @RequestParam(defaultValue = "false") boolean roomInspected, @RequestParam(required = false) String notes,
+						  @RequestParam(defaultValue = "reception") String actor,
+						  @RequestParam(defaultValue = "true") boolean sendWelcome, RedirectAttributes f) {
 		try {
 			manager.checkIn(id, actualAdults, actualChildren, documentNumber, roomInspected, notes, actor, sendWelcome);
 			f.addFlashAttribute("message", "Guest checked in");
@@ -154,10 +157,10 @@ public class HotelController {
 
 	@PostMapping("/reservations/{id}/check-out")
 	public String checkOut(@PathVariable Long id, @RequestParam(defaultValue = "0") BigDecimal minibar,
-			@RequestParam(defaultValue = "0") BigDecimal damages, @RequestParam(defaultValue = "0") BigDecimal lateFee,
-			@RequestParam(defaultValue = "CARD") String paymentMethod, @RequestParam String paymentReference,
-			@RequestParam(defaultValue = "reception") String actor,
-			@RequestParam(defaultValue = "true") boolean emailInvoice, RedirectAttributes f) {
+						   @RequestParam(defaultValue = "0") BigDecimal damages, @RequestParam(defaultValue = "0") BigDecimal lateFee,
+						   @RequestParam(defaultValue = "CARD") String paymentMethod, @RequestParam String paymentReference,
+						   @RequestParam(defaultValue = "reception") String actor,
+						   @RequestParam(defaultValue = "true") boolean emailInvoice, RedirectAttributes f) {
 		try {
 			manager.checkOut(id, minibar, damages, lateFee, paymentMethod, paymentReference, actor, emailInvoice);
 			f.addFlashAttribute("message", "Guest checked out");
@@ -172,8 +175,8 @@ public class HotelController {
 
 	@PostMapping("/reservations/{id}/payments")
 	public String payment(@PathVariable Long id, @RequestParam BigDecimal amount, @RequestParam String method,
-			@RequestParam String reference, @RequestParam(defaultValue = "reception") String actor,
-			@RequestParam(defaultValue = "true") boolean sendReceipt, RedirectAttributes f) {
+						  @RequestParam String reference, @RequestParam(defaultValue = "reception") String actor,
+						  @RequestParam(defaultValue = "true") boolean sendReceipt, RedirectAttributes f) {
 		try {
 			manager.recordPayment(id, amount, method, reference, actor, sendReceipt);
 			f.addFlashAttribute("message", "Payment recorded");
@@ -188,13 +191,13 @@ public class HotelController {
 
 	@GetMapping("/quote")
 	public String quote(@RequestParam(required = false) Long roomId,
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkIn,
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut,
-			@RequestParam(defaultValue = "1") int adults, @RequestParam(defaultValue = "0") int children,
-			@RequestParam(defaultValue = "false") boolean breakfast,
-			@RequestParam(defaultValue = "false") boolean parking,
-			@RequestParam(defaultValue = "false") boolean transfer, @RequestParam(required = false) String promoCode,
-			@RequestParam(defaultValue = "false") boolean vip, Model m) {
+						@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkIn,
+						@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut,
+						@RequestParam(defaultValue = "1") int adults, @RequestParam(defaultValue = "0") int children,
+						@RequestParam(defaultValue = "false") boolean breakfast,
+						@RequestParam(defaultValue = "false") boolean parking,
+						@RequestParam(defaultValue = "false") boolean transfer, @RequestParam(required = false) String promoCode,
+						@RequestParam(defaultValue = "false") boolean vip, Model m) {
 		m.addAttribute("rooms", manager.activeRooms());
 		if (roomId != null)
 			try {
@@ -231,10 +234,10 @@ public class HotelController {
 
 	@PostMapping("/guests")
 	public String createGuest(@RequestParam String firstName, @RequestParam String lastName, @RequestParam String email,
-			@RequestParam(required = false) String phone, @RequestParam String country,
-			@RequestParam(required = false) String documentNumber, @RequestParam(defaultValue = "false") boolean vip,
-			@RequestParam(defaultValue = "reception") String actor,
-			@RequestParam(defaultValue = "true") boolean sendWelcome, RedirectAttributes f) {
+							  @RequestParam(required = false) String phone, @RequestParam String country,
+							  @RequestParam(required = false) String documentNumber, @RequestParam(defaultValue = "false") boolean vip,
+							  @RequestParam(defaultValue = "reception") String actor,
+							  @RequestParam(defaultValue = "true") boolean sendWelcome, RedirectAttributes f) {
 		try {
 			manager.createGuest(firstName, lastName, email, phone, country, documentNumber, vip, actor, sendWelcome);
 			f.addFlashAttribute("message", "Guest created");
@@ -250,10 +253,10 @@ public class HotelController {
 
 	@PostMapping("/guests/{id}")
 	public String updateGuest(@PathVariable Long id, @RequestParam String firstName, @RequestParam String lastName,
-			@RequestParam String email, @RequestParam(required = false) String phone, @RequestParam String country,
-			@RequestParam(required = false) String documentNumber, @RequestParam(defaultValue = "false") boolean vip,
-			@RequestParam(defaultValue = "reception") String actor,
-			@RequestParam(defaultValue = "true") boolean sendNotice, RedirectAttributes f) {
+							  @RequestParam String email, @RequestParam(required = false) String phone, @RequestParam String country,
+							  @RequestParam(required = false) String documentNumber, @RequestParam(defaultValue = "false") boolean vip,
+							  @RequestParam(defaultValue = "reception") String actor,
+							  @RequestParam(defaultValue = "true") boolean sendNotice, RedirectAttributes f) {
 		try {
 			manager.updateGuest(id, firstName, lastName, email, phone, country, documentNumber, vip, actor, sendNotice);
 			f.addFlashAttribute("message", "Guest updated");
@@ -269,7 +272,7 @@ public class HotelController {
 
 	@PostMapping("/rooms/{id}/clean")
 	public String clean(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean inspected,
-			@RequestParam(defaultValue = "housekeeping") String employee, RedirectAttributes f) {
+						@RequestParam(defaultValue = "housekeeping") String employee, RedirectAttributes f) {
 		try {
 			manager.markRoomClean(id, inspected, employee);
 			f.addFlashAttribute("message", "Room marked clean");
@@ -290,9 +293,9 @@ public class HotelController {
 
 	@GetMapping("/reports/export")
 	public ResponseEntity<String> report(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-			@RequestParam(defaultValue = "false") boolean includeCancelled,
-			@RequestParam(defaultValue = "true") boolean details, @RequestParam(defaultValue = "TEXT") String format) {
+										 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+										 @RequestParam(defaultValue = "false") boolean includeCancelled,
+										 @RequestParam(defaultValue = "true") boolean details, @RequestParam(defaultValue = "TEXT") String format) {
 		String data = manager.managementReport(from, to, includeCancelled, details, format);
 
 		return ResponseEntity.ok()
@@ -304,21 +307,21 @@ public class HotelController {
 
 	@GetMapping("/events")
 	public String events(Model m) {
-		m.addAttribute("events", manager.events());
+		m.addAttribute("events", audit.recentEvents());
 		return "events";
 
 	}
 
 	@GetMapping("/outbox")
 	public String outbox(Model m) {
-		m.addAttribute("messages", manager.outbox());
+		m.addAttribute("messages", audit.queuedEmails());
 		return "outbox";
 
 	}
 
 	@PostMapping("/outbox/clear")
 	public String clear() {
-		manager.clearOutbox();
+		audit.clearOutbox();
 		return "redirect:/outbox";
 
 	}
