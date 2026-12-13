@@ -405,69 +405,6 @@ public class HotelManager {
 
 	}
 
-	public Guest createGuest(String firstName, String lastName, String email, String phone, String country,
-							 String documentNumber, boolean vip, String actor, boolean sendWelcome) {
-		List<String> e = new ArrayList<>();
-		if (firstName == null || firstName.trim().length() < 2)
-			e.add("First name must contain at least 2 characters");
-		if (lastName == null || lastName.trim().length() < 2)
-			e.add("Last name must contain at least 2 characters");
-		if (email == null || !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
-			e.add("Valid email is required");
-		if (email != null && guests.findByEmailIgnoreCase(email.trim()).isPresent())
-			e.add("Email already registered");
-		if (phone != null && !phone.isBlank() && !phone.matches("[+0-9 ()-]{7,25}"))
-			e.add("Invalid phone");
-		if (country == null || country.isBlank())
-			e.add("Country is required");
-		if (!e.isEmpty())
-			throw new IllegalArgumentException(String.join("; ", e));
-		Guest g = new Guest(firstName.trim(), lastName.trim(), email.trim().toLowerCase(), clean(phone), country.trim(),
-				clean(documentNumber));
-		g.setVip(vip);
-		g = guests.save(g);
-		audit.record("GUEST", g.getId(), "CREATED", actor, "email=" + g.getEmail() + ", vip=" + vip);
-		if (sendWelcome)
-			audit.queueEmail(g.getEmail(), "Welcome", "Welcome " + g.getFirstName());
-		return g;
-
-	}
-
-	public Guest updateGuest(Long id, String firstName, String lastName, String email, String phone, String country,
-							 String documentNumber, boolean vip, String actor, boolean sendNotice) {
-		Guest g = getGuest(id);
-		List<String> e = new ArrayList<>();
-		if (firstName == null || firstName.trim().length() < 2)
-			e.add("First name must contain at least 2 characters");
-		if (lastName == null || lastName.trim().length() < 2)
-			e.add("Last name must contain at least 2 characters");
-		if (email == null || !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
-			e.add("Valid email is required");
-		Optional<Guest> old = email == null ? Optional.empty() : guests.findByEmailIgnoreCase(email.trim());
-		if (old.isPresent() && !old.get().getId().equals(id))
-			e.add("Email already registered");
-		if (phone != null && !phone.isBlank() && !phone.matches("[+0-9 ()-]{7,25}"))
-			e.add("Invalid phone");
-		if (country == null || country.isBlank())
-			e.add("Country is required");
-		if (!e.isEmpty())
-			throw new IllegalArgumentException(String.join("; ", e));
-		String changes = g.getEmail() + "->" + email;
-		g.setFirstName(firstName.trim());
-		g.setLastName(lastName.trim());
-		g.setEmail(email.trim().toLowerCase());
-		g.setPhone(clean(phone));
-		g.setCountry(country.trim());
-		g.setDocumentNumber(clean(documentNumber));
-		g.setVip(vip);
-		guests.save(g);
-		audit.record("GUEST", id, "UPDATED", actor, changes);
-		if (sendNotice)
-			audit.queueEmail(g.getEmail(), "Profile updated", "Your guest profile was updated");
-		return g;
-
-	}
-
 	public String managementReport(LocalDate from, LocalDate to, boolean includeCancelled, boolean details,
 								   String format) {
 		if (from == null || to == null || to.isBefore(from))
@@ -520,11 +457,6 @@ public class HotelManager {
 
 	}
 
-	public Guest getGuest(Long id) {
-		return guests.findById(id).orElseThrow(() -> new IllegalArgumentException("Guest not found"));
-
-	}
-
 	public List<Room> allRooms() {
 		return rooms.findAll();
 
@@ -532,11 +464,6 @@ public class HotelManager {
 
 	public List<Room> activeRooms() {
 		return rooms.findByActiveTrueOrderByNumber();
-
-	}
-
-	public List<Guest> allGuests() {
-		return guests.findAllByOrderByLastNameAscFirstNameAsc();
 
 	}
 

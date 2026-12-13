@@ -2,6 +2,7 @@ package gr.uoi.cse.hotel.web;
 
 import gr.uoi.cse.hotel.model.*;
 import gr.uoi.cse.hotel.service.AuditLog;
+import gr.uoi.cse.hotel.service.GuestService;
 import gr.uoi.cse.hotel.service.HotelManager;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
@@ -17,18 +18,19 @@ public class HotelController {
 
 	private final AuditLog audit;
 	private final HotelManager manager;
+	private final GuestService guestService;
 
-	public HotelController(HotelManager m, AuditLog audit) {
+	public HotelController(HotelManager m, AuditLog audit, GuestService guestService) {
 		manager = m;
 		this.audit = audit;
-
+		this.guestService = guestService;
 	}
 
 	@GetMapping("/")
 	public String dashboard(Model m) {
 		m.addAttribute("reservations", manager.allReservations());
 		m.addAttribute("rooms", manager.allRooms());
-		m.addAttribute("guests", manager.allGuests());
+		m.addAttribute("guests", guestService.allGuests());
 		return "dashboard";
 
 	}
@@ -214,7 +216,7 @@ public class HotelController {
 
 	@GetMapping("/guests")
 	public String guests(Model m) {
-		m.addAttribute("guests", manager.allGuests());
+		m.addAttribute("guests", guestService.allGuests());
 		return "guests";
 
 	}
@@ -227,7 +229,7 @@ public class HotelController {
 
 	@GetMapping("/guests/{id}/edit")
 	public String editGuest(@PathVariable Long id, Model m) {
-		m.addAttribute("guest", manager.getGuest(id));
+		m.addAttribute("guest", guestService.getGuest(id));
 		return "guest-form";
 
 	}
@@ -239,7 +241,7 @@ public class HotelController {
 							  @RequestParam(defaultValue = "reception") String actor,
 							  @RequestParam(defaultValue = "true") boolean sendWelcome, RedirectAttributes f) {
 		try {
-			manager.createGuest(firstName, lastName, email, phone, country, documentNumber, vip, actor, sendWelcome);
+			guestService.createGuest(firstName, lastName, email, phone, country, documentNumber, vip, actor, sendWelcome);
 			f.addFlashAttribute("message", "Guest created");
 			return "redirect:/guests";
 
@@ -258,7 +260,7 @@ public class HotelController {
 							  @RequestParam(defaultValue = "reception") String actor,
 							  @RequestParam(defaultValue = "true") boolean sendNotice, RedirectAttributes f) {
 		try {
-			manager.updateGuest(id, firstName, lastName, email, phone, country, documentNumber, vip, actor, sendNotice);
+			guestService.updateGuest(id, firstName, lastName, email, phone, country, documentNumber, vip, actor, sendNotice);
 			f.addFlashAttribute("message", "Guest updated");
 			return "redirect:/guests";
 
@@ -328,7 +330,7 @@ public class HotelController {
 
 	private void addReservationChoices(Model m) {
 		m.addAttribute("rooms", manager.activeRooms());
-		m.addAttribute("guests", manager.allGuests());
+		m.addAttribute("guests", guestService.allGuests());
 
 	}
 
