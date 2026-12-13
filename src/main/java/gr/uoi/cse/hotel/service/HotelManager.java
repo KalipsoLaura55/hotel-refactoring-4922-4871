@@ -22,16 +22,16 @@ public class HotelManager {
 	private final GuestRepository guests;
 	private final ReservationRepository reservations;
 
-	private final PaymentRepository payments;
+	private final PaymentService paymentService;
 	private final AuditLog audit;
 	private final PricingCalculator pricing;
 
-	public HotelManager(RoomRepository r, GuestRepository g, ReservationRepository b, PaymentRepository p,
+	public HotelManager(RoomRepository r, GuestRepository g, ReservationRepository b, PaymentService p,
 						AuditLog audit, PricingCalculator pricing) {
 		rooms = r;
 		guests = g;
 		reservations = b;
-		payments = p;
+		paymentService = p;
 		this.audit = audit;
 		this.pricing = pricing;
 	}
@@ -158,7 +158,7 @@ public class HotelManager {
 		r.setBreakfast(breakfast);
 		r.setParking(parking);
 		r.setAirportTransfer(airportTransfer);
-		r.setSpecialRequests(clean(specialRequests));
+		r.setSpecialRequests(StringsHelper.clean(specialRequests));
 		r.setSource(source);
 		r.setRoomAmount(price.roomAmount());
 		r.setExtrasAmount(price.extras());
@@ -173,7 +173,7 @@ public class HotelManager {
 		r = reservations.save(r);
 
 		if (deposit != null && deposit.compareTo(BigDecimal.ZERO) > 0)
-			recordPaymentInternal(r, deposit, paymentMethod, "DEPOSIT-" + r.getCode(), actor);
+			paymentService.receivePayment(r, deposit, paymentMethod, "DEPOSIT-" + r.getCode(), actor);
 
 		audit.record("RESERVATION", r.getId(), "CREATED", actor,
 				"room=" + room.getNumber() + ", total=" + price.total(), now);
@@ -243,7 +243,7 @@ public class HotelManager {
 		r.setBreakfast(breakfast);
 		r.setParking(parking);
 		r.setAirportTransfer(airportTransfer);
-		r.setSpecialRequests(clean(specialRequests));
+		r.setSpecialRequests(StringsHelper.clean(specialRequests));
 		r.setSource(source);
 		r.setRoomAmount(price.roomAmount());
 		r.setExtrasAmount(price.extras());
@@ -288,11 +288,7 @@ public class HotelManager {
 
 		BigDecimal refundAmount = r.getPaidAmount().subtract(fee).max(BigDecimal.ZERO);
 		if (refund && refundAmount.compareTo(BigDecimal.ZERO) > 0) {
-			payments.save(new Payment(r, refundAmount.negate(), "REFUND", "CANCEL-" + r.getCode(), LocalDateTime.now(),
-					true));
-			r.setPaidAmount(r.getPaidAmount().subtract(refundAmount));
-			r.setPaymentStatus(PaymentStatus.REFUNDED);
-
+			paymentService.refundOnCancellation(r, refundAmount);
 		}
 
 		r.setStatus(ReservationStatus.CANCELLED);
@@ -333,7 +329,7 @@ public class HotelManager {
 		guests.save(r.getGuest());
 		rooms.save(r.getRoom());
 		audit.record("RESERVATION", id, "CHECKED_IN", actor,
-				"guests=" + (actualAdults + actualChildren) + ", notes=" + clean(notes));
+				"guests=" + (actualAdults + actualChildren) + ", notes=" + StringsHelper.clean(notes));
 		if (sendWelcome)
 			audit.queueEmail(r.getGuest().getEmail(), "Welcome", "Welcome to our hotel. Room "
 					+ r.getRoom().getNumber());
@@ -354,7 +350,7 @@ public class HotelManager {
 		r.setTotalAmount(r.getTotalAmount().add(charges));
 		BigDecimal balance = r.getTotalAmount().subtract(r.getPaidAmount());
 		if (balance.signum() > 0)
-			recordPaymentInternal(r, balance, paymentMethod, paymentReference, actor);
+			paymentService.receivePayment(r, balance, paymentMethod, paymentReference, actor);
 		r.setStatus(ReservationStatus.CHECKED_OUT);
 		r.setActualCheckOut(LocalDateTime.now());
 		r.setUpdatedAt(LocalDateTime.now());
@@ -370,38 +366,6 @@ public class HotelManager {
 			audit.queueEmail(r.getGuest().getEmail(), "Invoice " + r.getCode(), "Total EUR "
 					+ r.getTotalAmount() + ", paid EUR " + r.getPaidAmount());
 		return r;
-
-	}
-
-	public Payment recordPayment(Long id, BigDecimal amount, String method, String reference, String actor,
-								 boolean sendReceipt) {
-		Reservation r = getReservation(id);
-		Payment p = recordPaymentInternal(r, amount, method, reference, actor);
-		if (sendReceipt)
-			audit.queueEmail(r.getGuest().getEmail(), "Payment receipt", "Received EUR " + amount
-					+ " for " + r.getCode());
-		return p;
-
-	}
-
-	private Payment recordPaymentInternal(Reservation r, BigDecimal amount, String method, String reference,
-										  String actor) {
-		if (amount == null || amount.signum() <= 0)
-			throw new IllegalArgumentException("Payment amount must be positive");
-		if (method == null || !List.of("CASH", "CARD", "BANK_TRANSFER").contains(method))
-			throw new IllegalArgumentException("Invalid payment method");
-		if (reference == null || reference.isBlank())
-			throw new IllegalArgumentException("Payment reference is required");
-		Payment p = payments.save(new Payment(r, amount, method, reference.trim(), LocalDateTime.now(), false));
-		r.setPaidAmount(r.getPaidAmount().add(amount));
-		r.setPaymentStatus(r.getPaidAmount().compareTo(r.getTotalAmount()) >= 0 ? PaymentStatus.PAID
-				: PaymentStatus.PARTIALLY_PAID);
-		if (r.getStatus() == ReservationStatus.PENDING)
-			r.setStatus(ReservationStatus.CONFIRMED);
-		reservations.save(r);
-		audit.record("PAYMENT", p.getId(), "RECEIVED", actor,
-				"reservation=" + r.getCode() + ", amount=" + amount);
-		return p;
 
 	}
 
@@ -469,16 +433,6 @@ public class HotelManager {
 
 	public List<Reservation> allReservations() {
 		return reservations.findAllByOrderByCheckInDateDesc();
-
-	}
-
-	public List<Payment> payments(Long id) {
-		return payments.findByReservationIdOrderByPaidAt(id);
-
-	}
-
-	private String clean(String s) {
-		return s == null || s.isBlank() ? null : s.trim();
 
 	}
 

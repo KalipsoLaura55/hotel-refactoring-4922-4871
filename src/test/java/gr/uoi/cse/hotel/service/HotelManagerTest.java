@@ -20,6 +20,7 @@ class HotelManagerTest {
 	HotelManager manager;
 	PricingCalculator pricing = new PricingCalculator();
 	AuditLog audit;
+	PaymentService paymentService;
 
 	Room room;
 	Guest guest;
@@ -27,7 +28,8 @@ class HotelManagerTest {
 	@BeforeEach
 	void setup() {
 		audit = new AuditLog(events);
-		manager = new HotelManager(rooms, guests, reservations, payments, audit, pricing);
+		paymentService = new PaymentService(payments, reservations, audit);
+		manager = new HotelManager(rooms, guests, reservations, paymentService, audit, pricing);
 		room = new Room("102", RoomType.DOUBLE, 2, new BigDecimal("100"));
 		guest = new Guest("Maria", "Doe", "maria@example.com", "6900000000", "Greece", "AA123");
 		when(rooms.findById(1L)).thenReturn(Optional.of(room));
@@ -112,7 +114,7 @@ class HotelManagerTest {
 	void paymentConfirmsPendingReservation() {
 		Reservation r = reservation(ReservationStatus.PENDING, new BigDecimal("200"));
 		when(reservations.findById(5L)).thenReturn(Optional.of(r));
-		manager.recordPayment(5L, new BigDecimal("50"), "CARD", "TX-1", "test", false);
+		paymentService.recordPayment(5L, new BigDecimal("50"), "CARD", "TX-1", "test", false);
 		assertEquals(ReservationStatus.CONFIRMED, r.getStatus());
 		assertEquals(PaymentStatus.PARTIALLY_PAID, r.getPaymentStatus());
 		assertEquals(new BigDecimal("50"), r.getPaidAmount());
@@ -124,7 +126,7 @@ class HotelManagerTest {
 		Reservation r = reservation(ReservationStatus.CONFIRMED, new BigDecimal("200"));
 		r.setPaidAmount(new BigDecimal("50"));
 		when(reservations.findById(5L)).thenReturn(Optional.of(r));
-		manager.recordPayment(5L, new BigDecimal("150"), "CASH", "RCPT-1", "test", false);
+		paymentService.recordPayment(5L, new BigDecimal("150"), "CASH", "RCPT-1", "test", false);
 		assertEquals(PaymentStatus.PAID, r.getPaymentStatus());
 
 	}

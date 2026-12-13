@@ -4,6 +4,7 @@ import gr.uoi.cse.hotel.model.*;
 import gr.uoi.cse.hotel.service.AuditLog;
 import gr.uoi.cse.hotel.service.GuestService;
 import gr.uoi.cse.hotel.service.HotelManager;
+import gr.uoi.cse.hotel.service.PaymentService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
 import org.springframework.stereotype.Controller;
@@ -19,11 +20,13 @@ public class HotelController {
 	private final AuditLog audit;
 	private final HotelManager manager;
 	private final GuestService guestService;
+	private final PaymentService paymentService;
 
-	public HotelController(HotelManager m, AuditLog audit, GuestService guestService) {
+	public HotelController(HotelManager m, AuditLog audit, GuestService guestService, PaymentService paymentService) {
 		manager = m;
 		this.audit = audit;
 		this.guestService = guestService;
+		this.paymentService = paymentService;
 	}
 
 	@GetMapping("/")
@@ -85,7 +88,7 @@ public class HotelController {
 	@GetMapping("/reservations/{id}")
 	public String reservation(@PathVariable Long id, Model m) {
 		m.addAttribute("reservation", manager.getReservation(id));
-		m.addAttribute("payments", manager.payments(id));
+		m.addAttribute("payments", paymentService.findByReservation(id));
 		return "reservation-detail";
 
 	}
@@ -180,7 +183,7 @@ public class HotelController {
 						  @RequestParam String reference, @RequestParam(defaultValue = "reception") String actor,
 						  @RequestParam(defaultValue = "true") boolean sendReceipt, RedirectAttributes f) {
 		try {
-			manager.recordPayment(id, amount, method, reference, actor, sendReceipt);
+			paymentService.recordPayment(id, amount, method, reference, actor, sendReceipt);
 			f.addFlashAttribute("message", "Payment recorded");
 
 		} catch (RuntimeException e) {
