@@ -1,10 +1,7 @@
 package gr.uoi.cse.hotel.web;
 
 import gr.uoi.cse.hotel.model.*;
-import gr.uoi.cse.hotel.service.AuditLog;
-import gr.uoi.cse.hotel.service.GuestService;
-import gr.uoi.cse.hotel.service.HotelManager;
-import gr.uoi.cse.hotel.service.PaymentService;
+import gr.uoi.cse.hotel.service.*;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
 import org.springframework.stereotype.Controller;
@@ -18,21 +15,26 @@ import java.time.LocalDate;
 public class HotelController {
 
 	private final AuditLog audit;
-	private final HotelManager manager;
+	private final ReservationService manager;
 	private final GuestService guestService;
 	private final PaymentService paymentService;
+	private final ReportService reportService;
+	private final RoomService roomService;
 
-	public HotelController(HotelManager m, AuditLog audit, GuestService guestService, PaymentService paymentService) {
+	public HotelController(ReservationService m, AuditLog audit, GuestService guestService, PaymentService paymentService,
+						   ReportService reportService, RoomService roomService) {
 		manager = m;
 		this.audit = audit;
 		this.guestService = guestService;
 		this.paymentService = paymentService;
+		this.reportService = reportService;
+		this.roomService = roomService;
 	}
 
 	@GetMapping("/")
 	public String dashboard(Model m) {
 		m.addAttribute("reservations", manager.allReservations());
-		m.addAttribute("rooms", manager.allRooms());
+		m.addAttribute("rooms", roomService.allRooms());
 		m.addAttribute("guests", guestService.allGuests());
 		return "dashboard";
 
@@ -203,7 +205,7 @@ public class HotelController {
 						@RequestParam(defaultValue = "false") boolean parking,
 						@RequestParam(defaultValue = "false") boolean transfer, @RequestParam(required = false) String promoCode,
 						@RequestParam(defaultValue = "false") boolean vip, Model m) {
-		m.addAttribute("rooms", manager.activeRooms());
+		m.addAttribute("rooms", roomService.activeRooms());
 		if (roomId != null)
 			try {
 				m.addAttribute("quote", manager.quoteReservation(roomId, checkIn, checkOut, adults, children, breakfast,
@@ -279,7 +281,7 @@ public class HotelController {
 	public String clean(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean inspected,
 						@RequestParam(defaultValue = "housekeeping") String employee, RedirectAttributes f) {
 		try {
-			manager.markRoomClean(id, inspected, employee);
+			roomService.markRoomClean(id, inspected, employee);
 			f.addFlashAttribute("message", "Room marked clean");
 
 		} catch (RuntimeException e) {
@@ -301,7 +303,7 @@ public class HotelController {
 										 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
 										 @RequestParam(defaultValue = "false") boolean includeCancelled,
 										 @RequestParam(defaultValue = "true") boolean details, @RequestParam(defaultValue = "TEXT") String format) {
-		String data = manager.managementReport(from, to, includeCancelled, details, format);
+		String data = reportService.managementReport(from, to, includeCancelled, details, format);
 
 		return ResponseEntity.ok()
 				.header(HttpHeaders.CONTENT_DISPOSITION,
@@ -332,7 +334,7 @@ public class HotelController {
 	}
 
 	private void addReservationChoices(Model m) {
-		m.addAttribute("rooms", manager.activeRooms());
+		m.addAttribute("rooms", roomService.activeRooms());
 		m.addAttribute("guests", guestService.allGuests());
 
 	}

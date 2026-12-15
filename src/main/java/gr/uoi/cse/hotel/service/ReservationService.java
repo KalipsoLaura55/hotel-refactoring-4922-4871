@@ -11,25 +11,23 @@ import java.math.*;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Intentionally oversized application service for a refactoring exercise. */
 @Service
 @Transactional
-public class HotelManager {
+public class ReservationService {
 
-	private final RoomRepository rooms;
-	private final GuestRepository guests;
+
 	private final ReservationRepository reservations;
-
+	private final GuestService guestService;
+	private final RoomService roomService;
 	private final PaymentService paymentService;
 	private final AuditLog audit;
 	private final PricingCalculator pricing;
 
-	public HotelManager(RoomRepository r, GuestRepository g, ReservationRepository b, PaymentService p,
-						AuditLog audit, PricingCalculator pricing) {
-		rooms = r;
-		guests = g;
+	public ReservationService(RoomService r, GuestService g, ReservationRepository b, PaymentService p,
+							  AuditLog audit, PricingCalculator pricing) {
+		roomService = r;
+		guestService = g;
 		reservations = b;
 		paymentService = p;
 		this.audit = audit;
@@ -85,7 +83,7 @@ public class HotelManager {
 		if (checkIn == null || checkOut == null || !checkOut.isAfter(checkIn))
 			throw new IllegalArgumentException("Check-out must be after check-in");
 
-		Room room = rooms.findById(roomId).orElseThrow(() -> new IllegalArgumentException("Room not found"));
+		Room room = roomService.getRoom(roomId);
 
 		if (adults < 1 || adults + children > room.getCapacity())
 			throw new IllegalArgumentException("Guest count exceeds room capacity");
@@ -132,8 +130,8 @@ public class HotelManager {
 		if (!errors.isEmpty())
 			throw new IllegalArgumentException(String.join("; ", errors));
 
-		Guest guest = guests.findById(guestId).orElseThrow(() -> new IllegalArgumentException("Guest not found"));
-		Room room = rooms.findById(roomId).orElseThrow(() -> new IllegalArgumentException("Room not found"));
+		Guest guest = guestService.getGuest(guestId);
+		Room room = roomService.getRoom(roomId);
 
 		if (!room.isActive())
 			throw new IllegalStateException("Inactive room cannot be reserved");
@@ -219,7 +217,7 @@ public class HotelManager {
 		if (r.getStatus() == ReservationStatus.CHECKED_OUT || r.getStatus() == ReservationStatus.CANCELLED)
 			throw new IllegalStateException("Completed or cancelled reservation cannot be edited");
 
-		Room room = rooms.findById(roomId).orElseThrow(() -> new IllegalArgumentException("Room not found"));
+		Room room = roomService.getRoom(roomId);
 		if (!room.isActive())
 			throw new IllegalStateException("Inactive room cannot be reserved");
 		if (adults + children > room.getCapacity())
@@ -324,10 +322,8 @@ public class HotelManager {
 		r.setStatus(ReservationStatus.CHECKED_IN);
 		r.setActualCheckIn(LocalDateTime.now());
 		r.setUpdatedAt(LocalDateTime.now());
-		r.getRoom().setClean(false);
 		reservations.save(r);
-		guests.save(r.getGuest());
-		rooms.save(r.getRoom());
+		roomService.markRoomDirty(r.getRoom());
 		audit.record("RESERVATION", id, "CHECKED_IN", actor,
 				"guests=" + (actualAdults + actualChildren) + ", notes=" + StringsHelper.clean(notes));
 		if (sendWelcome)
@@ -354,12 +350,10 @@ public class HotelManager {
 		r.setStatus(ReservationStatus.CHECKED_OUT);
 		r.setActualCheckOut(LocalDateTime.now());
 		r.setUpdatedAt(LocalDateTime.now());
-		r.getRoom().setClean(false);
 		r.getGuest().setStays(r.getGuest().getStays() + 1);
 		r.getGuest().setLoyaltyPoints(r.getGuest().getLoyaltyPoints() + r.getTotalAmount().intValue() / 10);
 		reservations.save(r);
-		rooms.save(r.getRoom());
-		guests.save(r.getGuest());
+		roomService.markRoomDirty(r.getRoom());
 		audit.record("RESERVATION", id, "CHECKED_OUT", actor,
 				"extra charges=" + charges + ", total=" + r.getTotalAmount());
 		if (emailInvoice)
@@ -369,65 +363,8 @@ public class HotelManager {
 
 	}
 
-	public String managementReport(LocalDate from, LocalDate to, boolean includeCancelled, boolean details,
-								   String format) {
-		if (from == null || to == null || to.isBefore(from))
-			throw new IllegalArgumentException("Invalid report dates");
-		List<Reservation> list = reservations.findAllByOrderByCheckInDateDesc().stream()
-				.filter(r -> !r.getCheckInDate().isBefore(from) && !r.getCheckInDate().isAfter(to))
-				.filter(r -> includeCancelled || r.getStatus() != ReservationStatus.CANCELLED).toList();
-		BigDecimal revenue = list.stream().filter(r -> r.getStatus() != ReservationStatus.CANCELLED)
-				.map(Reservation::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-		long nights = list.stream().mapToLong(
-						r -> Duration.between(r.getCheckInDate().atStartOfDay(), r.getCheckOutDate().atStartOfDay()).toDays())
-				.sum();
-		StringBuilder b = new StringBuilder();
-		if ("CSV".equalsIgnoreCase(format)) {
-			b.append("code,guest,room,arrival,status,total\n");
-			for (Reservation r : list)
-				b.append(r.getCode()).append(',').append(r.getGuest().getFullName()).append(',')
-						.append(r.getRoom().getNumber()).append(',').append(r.getCheckInDate()).append(',')
-						.append(r.getStatus()).append(',').append(r.getTotalAmount()).append('\n');
-
-		} else {
-			b.append("HOTEL MANAGEMENT REPORT\nPeriod: ").append(from).append(" - ").append(to)
-					.append("\nReservations: ").append(list.size()).append("\nRoom nights: ").append(nights)
-					.append("\nRevenue: EUR ").append(revenue).append('\n');
-			if (details)
-				for (Reservation r : list)
-					b.append(r.getCode()).append(" | ").append(r.getGuest().getFullName()).append(" | room ")
-							.append(r.getRoom().getNumber()).append(" | ").append(r.getStatus()).append(" | EUR ")
-							.append(r.getTotalAmount()).append('\n');
-
-		}
-		audit.record("REPORT", null, "GENERATED", "manager",
-				"period=" + from + "/" + to + ", rows=" + list.size());
-		return b.toString();
-
-	}
-
-	public void markRoomClean(Long id, boolean inspected, String employee) {
-		Room r = rooms.findById(id).orElseThrow(() -> new IllegalArgumentException("Room not found"));
-		if (!inspected)
-			throw new IllegalArgumentException("Room inspection is required");
-		r.setClean(true);
-		rooms.save(r);
-		audit.record("ROOM", id, "CLEANED", employee, "room=" + r.getNumber());
-
-	}
-
 	public Reservation getReservation(Long id) {
 		return reservations.findById(id).orElseThrow(() -> new IllegalArgumentException("Reservation not found"));
-
-	}
-
-	public List<Room> allRooms() {
-		return rooms.findAll();
-
-	}
-
-	public List<Room> activeRooms() {
-		return rooms.findByActiveTrueOrderByNumber();
 
 	}
 

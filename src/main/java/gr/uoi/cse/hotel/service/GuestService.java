@@ -19,7 +19,7 @@ public class GuestService {
     private final GuestRepository guests;
     private final AuditLog audit;
 
-    private GuestService(GuestRepository guests, AuditLog audit){
+    public GuestService(GuestRepository guests, AuditLog audit){
         this.guests = guests;
         this.audit = audit;
     }

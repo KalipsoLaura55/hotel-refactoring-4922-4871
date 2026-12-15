@@ -3,7 +3,7 @@ package gr.uoi.cse.hotel.service;
 import gr.uoi.cse.hotel.model.*;
 import gr.uoi.cse.hotel.repository.*;
 import org.junit.jupiter.api.*;
-import org.mockito.*;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
@@ -17,10 +17,13 @@ class HotelManagerTest {
 	ReservationRepository reservations = mock(ReservationRepository.class);
 	PaymentRepository payments = mock(PaymentRepository.class);
 	EventRepository events = mock(EventRepository.class);
-	HotelManager manager;
+	ReservationService manager;
 	PricingCalculator pricing = new PricingCalculator();
 	AuditLog audit;
 	PaymentService paymentService;
+	ReportService reportService;
+	RoomService roomService;
+	GuestService guestService;
 
 	Room room;
 	Guest guest;
@@ -28,8 +31,11 @@ class HotelManagerTest {
 	@BeforeEach
 	void setup() {
 		audit = new AuditLog(events);
+		roomService = new RoomService(rooms, audit);
+		guestService = new GuestService(guests, audit);
 		paymentService = new PaymentService(payments, reservations, audit);
-		manager = new HotelManager(rooms, guests, reservations, paymentService, audit, pricing);
+		reportService = new ReportService(reservations, audit);
+		manager = new ReservationService(roomService, guestService, reservations, paymentService, audit, pricing);
 		room = new Room("102", RoomType.DOUBLE, 2, new BigDecimal("100"));
 		guest = new Guest("Maria", "Doe", "maria@example.com", "6900000000", "Greece", "AA123");
 		when(rooms.findById(1L)).thenReturn(Optional.of(room));
@@ -166,7 +172,7 @@ class HotelManagerTest {
 
 	@Test
 	void reportRejectsReversedPeriod() {
-		assertThrows(IllegalArgumentException.class, () -> manager.managementReport(LocalDate.of(2027, 2, 2),
+		assertThrows(IllegalArgumentException.class, () -> reportService.managementReport(LocalDate.of(2027, 2, 2),
 				LocalDate.of(2027, 2, 1), false, true, "TEXT"));
 
 	}
