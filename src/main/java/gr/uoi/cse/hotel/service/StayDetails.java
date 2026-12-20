@@ -4,18 +4,24 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+
 public record StayDetails(Long roomId, LocalDate checkIn, LocalDate checkOut, int adults, int children,
-                          boolean breakfast, boolean parking, boolean airportTransfer, String specialRequests,
-                          String source, String promoCode) {
+                          boolean breakfast, boolean parking, boolean airportTransfer, String specialRequests, String source,
+                          String promoCode) {
 
     private static final List<String> SOURCES = List.of("DIRECT", "PHONE", "BOOKING_SITE", "AGENCY");
     private static final int MAX_SPECIAL_REQUESTS_LENGTH = 1000;
 
-    public int guestCount(){
-        return adults + children;
+   // no requests and source for quote only - will not pass validation!!
+    public static StayDetails forQuote(Long roomId, LocalDate checkIn, LocalDate checkOut, int adults, int children,
+                                       boolean breakfast, boolean parking, boolean airportTransfer, String promoCode) {
+        return new StayDetails(roomId, checkIn, checkOut, adults, children, breakfast, parking, airportTransfer, null,
+                null, promoCode);
     }
 
-    public List<String> validate(){
+    public int guestCount() {return adults + children;}
+
+    public List<String> validate() {
         List<String> errors = new ArrayList<>();
 
         if (roomId == null)
@@ -33,10 +39,11 @@ public record StayDetails(Long roomId, LocalDate checkIn, LocalDate checkOut, in
         if (children < 0)
             errors.add("Children cannot be negative");
         if (specialRequests != null && specialRequests.length() > MAX_SPECIAL_REQUESTS_LENGTH)
-            errors.add("Special requests must not exceed 1000 characters");
+            errors.add("Special requests must not exceed " + MAX_SPECIAL_REQUESTS_LENGTH + " characters");
         if (source == null || !SOURCES.contains(source))
             errors.add("A valid source is required");
 
         return errors;
     }
+
 }

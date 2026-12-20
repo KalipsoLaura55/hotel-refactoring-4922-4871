@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import gr.uoi.cse.hotel.service.StayDetails;
 
 @Controller
 public class HotelController {
@@ -73,9 +74,9 @@ public class HotelController {
 						 @RequestParam(defaultValue = "reception") String actor,
 						 @RequestParam(defaultValue = "true") boolean sendConfirmation, RedirectAttributes f) {
 		try {
-			Reservation r = manager.createReservation(guestId, roomId, checkIn, checkOut, adults, children, breakfast,
-					parking, airportTransfer, specialRequests, source, promoCode, deposit, paymentMethod, actor,
-					sendConfirmation);
+			StayDetails stay = new StayDetails(roomId, checkIn, checkOut, adults, children, breakfast, parking,
+					airportTransfer, specialRequests, source, promoCode);
+			Reservation r = manager.createReservation(guestId, stay, deposit, paymentMethod, actor, sendConfirmation);
 			f.addFlashAttribute("message", "Reservation " + r.getCode() + " created");
 			return "redirect:/reservations/" + r.getId();
 
@@ -114,8 +115,9 @@ public class HotelController {
 						 @RequestParam(required = false) String promoCode, @RequestParam(defaultValue = "reception") String actor,
 						 @RequestParam(defaultValue = "true") boolean notifyGuest, RedirectAttributes f) {
 		try {
-			manager.updateReservation(id, roomId, checkIn, checkOut, adults, children, breakfast, parking,
-					airportTransfer, specialRequests, source, promoCode, actor, notifyGuest);
+			StayDetails stay = new StayDetails(roomId, checkIn, checkOut, adults, children, breakfast, parking,
+					airportTransfer, specialRequests, source, promoCode);
+			manager.updateReservation(id, stay, actor, notifyGuest);
 			f.addFlashAttribute("message", "Reservation updated");
 			return "redirect:/reservations/" + id;
 
@@ -208,8 +210,9 @@ public class HotelController {
 		m.addAttribute("rooms", roomService.activeRooms());
 		if (roomId != null)
 			try {
-				m.addAttribute("quote", manager.quoteReservation(roomId, checkIn, checkOut, adults, children, breakfast,
-						parking, transfer, promoCode, vip));
+				StayDetails stay = StayDetails.forQuote(roomId, checkIn, checkOut, adults, children, breakfast, parking,
+						transfer, promoCode);
+				m.addAttribute("quote", manager.quoteReservation(stay, vip));
 
 			} catch (RuntimeException e) {
 				m.addAttribute("error", e.getMessage());
