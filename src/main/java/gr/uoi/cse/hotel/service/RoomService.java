@@ -45,7 +45,6 @@ public class RoomService {
 
     }
 
-    //needed after checkin/chekout
     public void markRoomDirty(Room room){
         room.setClean(false);
         rooms.save(room);

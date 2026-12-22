@@ -106,7 +106,7 @@ class HotelManagerTest {
 	@Test
 	void createsPendingReservationWithoutDeposit() {
 		Reservation result = manager.createReservation(1L, new StayDetails(1L, LocalDate.now().plusDays(30),
-				LocalDate.now().plusDays(32), 1, 0, false, false, false, "quiet", "DIRECT", null), BigDecimal.ZERO,
+						LocalDate.now().plusDays(32), 1, 0, false, false, false, "quiet", "DIRECT", null), BigDecimal.ZERO,
 				"CARD", "test", true);
 		assertEquals(ReservationStatus.PENDING, result.getStatus());
 		assertEquals(PaymentStatus.UNPAID, result.getPaymentStatus());
@@ -161,20 +161,17 @@ class HotelManagerTest {
 		r.setPaidAmount(new BigDecimal("200"));
 		r.setPaymentStatus(PaymentStatus.PAID);
 		when(reservations.findById(5L)).thenReturn(Optional.of(r));
-		manager.checkOut(5L, new BigDecimal("10"), BigDecimal.ZERO, new BigDecimal("5"), "CARD", "OUT-1", "test",
-				false);
+		manager.checkOut(5L, new ExtraCharges(new BigDecimal("10"), BigDecimal.ZERO, new BigDecimal("5")), "CARD",
+				"OUT-1", "test", false);
 		assertEquals(new BigDecimal("215"), r.getTotalAmount());
 		assertEquals(ReservationStatus.CHECKED_OUT, r.getStatus());
 		assertEquals(1, guest.getStays());
 		assertEquals(21, guest.getLoyaltyPoints());
-
 	}
 
 	@Test
 	void reportRejectsReversedPeriod() {
-		assertThrows(IllegalArgumentException.class, () -> reportService.managementReport(LocalDate.of(2027, 2, 2),
-				LocalDate.of(2027, 2, 1), false, true, "TEXT"));
-
+		assertThrows(IllegalArgumentException.class, () -> reportService.managementReport(new ReportRequest(LocalDate.of(2027, 2, 2), LocalDate.of(2027, 2, 1), false, true, "TEXT")));
 	}
 
 	private Reservation reservation(ReservationStatus status, BigDecimal total) {

@@ -1,9 +1,9 @@
 package gr.uoi.cse.hotel.service;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-
 
 public record StayDetails(Long roomId, LocalDate checkIn, LocalDate checkOut, int adults, int children,
                           boolean breakfast, boolean parking, boolean airportTransfer, String specialRequests, String source,
@@ -19,7 +19,13 @@ public record StayDetails(Long roomId, LocalDate checkIn, LocalDate checkOut, in
                 null, promoCode);
     }
 
-    public int guestCount() {return adults + children;}
+    public int guestCount() {
+        return adults + children;
+    }
+
+    public long nights() {
+        return Duration.between(checkIn.atStartOfDay(), checkOut.atStartOfDay()).toDays();
+    }
 
     public List<String> validate() {
         List<String> errors = new ArrayList<>();

@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import gr.uoi.cse.hotel.service.StayDetails;
 
 @Controller
 public class HotelController {
@@ -153,7 +152,8 @@ public class HotelController {
 						  @RequestParam(defaultValue = "reception") String actor,
 						  @RequestParam(defaultValue = "true") boolean sendWelcome, RedirectAttributes f) {
 		try {
-			manager.checkIn(id, actualAdults, actualChildren, documentNumber, roomInspected, notes, actor, sendWelcome);
+			CheckInDetails details = new CheckInDetails(actualAdults, actualChildren, documentNumber, roomInspected, notes);
+			manager.checkIn(id, details, actor, sendWelcome);
 			f.addFlashAttribute("message", "Guest checked in");
 
 		} catch (RuntimeException e) {
@@ -171,7 +171,8 @@ public class HotelController {
 						   @RequestParam(defaultValue = "reception") String actor,
 						   @RequestParam(defaultValue = "true") boolean emailInvoice, RedirectAttributes f) {
 		try {
-			manager.checkOut(id, minibar, damages, lateFee, paymentMethod, paymentReference, actor, emailInvoice);
+			ExtraCharges charges = new ExtraCharges(minibar, damages, lateFee);
+			manager.checkOut(id, charges, paymentMethod, paymentReference, actor, emailInvoice);
 			f.addFlashAttribute("message", "Guest checked out");
 
 		} catch (RuntimeException e) {
@@ -249,7 +250,8 @@ public class HotelController {
 							  @RequestParam(defaultValue = "reception") String actor,
 							  @RequestParam(defaultValue = "true") boolean sendWelcome, RedirectAttributes f) {
 		try {
-			guestService.createGuest(firstName, lastName, email, phone, country, documentNumber, vip, actor, sendWelcome);
+			GuestDetails details = new GuestDetails(firstName, lastName, email, phone, country, documentNumber, vip);
+			guestService.createGuest(details, actor, sendWelcome);
 			f.addFlashAttribute("message", "Guest created");
 			return "redirect:/guests";
 
@@ -268,7 +270,8 @@ public class HotelController {
 							  @RequestParam(defaultValue = "reception") String actor,
 							  @RequestParam(defaultValue = "true") boolean sendNotice, RedirectAttributes f) {
 		try {
-			guestService.updateGuest(id, firstName, lastName, email, phone, country, documentNumber, vip, actor, sendNotice);
+			GuestDetails details = new GuestDetails(firstName, lastName, email, phone, country, documentNumber, vip);
+			guestService.updateGuest(id, details, actor, sendNotice);
 			f.addFlashAttribute("message", "Guest updated");
 			return "redirect:/guests";
 
@@ -306,11 +309,12 @@ public class HotelController {
 										 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
 										 @RequestParam(defaultValue = "false") boolean includeCancelled,
 										 @RequestParam(defaultValue = "true") boolean details, @RequestParam(defaultValue = "TEXT") String format) {
-		String data = reportService.managementReport(from, to, includeCancelled, details, format);
+		ReportRequest request = new ReportRequest(from, to, includeCancelled, details, format);
+		String data = reportService.managementReport(request);
 
 		return ResponseEntity.ok()
 				.header(HttpHeaders.CONTENT_DISPOSITION,
-						"attachment;filename=hotel-report." + ("CSV".equalsIgnoreCase(format) ? "csv" : "txt"))
+						"attachment;filename=hotel-report." + (request.isCsv() ? "csv" : "txt"))
 				.contentType(MediaType.TEXT_PLAIN).body(data);
 
 	}

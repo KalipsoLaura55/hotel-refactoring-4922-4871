@@ -64,7 +64,6 @@ public class PaymentService {
         return p;
     }
 
-    //todo may change when we extract reservation service but i thought it fit better here
     public void refundOnCancellation(Reservation r, BigDecimal amount){
         payments.save(new Payment(r, amount.negate(), "REFUND", "CANCEL-" + r.getCode(),
                 LocalDateTime.now(), true));

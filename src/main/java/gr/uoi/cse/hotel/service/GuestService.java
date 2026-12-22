@@ -7,7 +7,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 @Service
 @Transactional
@@ -19,81 +18,74 @@ public class GuestService {
     private final GuestRepository guests;
     private final AuditLog audit;
 
-    public GuestService(GuestRepository guests, AuditLog audit){
+    public GuestService(GuestRepository guests, AuditLog audit) {
         this.guests = guests;
         this.audit = audit;
     }
 
-    public Guest createGuest(String firstName, String lastName, String email, String phone, String country,
-                             String documentNumber, boolean vip, String actor, boolean sendWelcome) {
-        failIfAny(validate(firstName, lastName, email, phone, country, null));
+    public Guest createGuest(GuestDetails details, String actor, boolean sendWelcome) {
+        Validation.failIfAny(validate(details, null));
 
-        Guest g = new Guest(firstName.trim(), lastName.trim(), email.trim().toLowerCase(), StringsHelper.clean(phone), country.trim(),
-                StringsHelper.clean(documentNumber));
-        g.setVip(vip);
-        g = guests.save(g);
-        audit.record("GUEST", g.getId(), "CREATED", actor, "email=" + g.getEmail() + ", vip=" + vip);
+        Guest guest = new Guest(details.firstName().trim(), details.lastName().trim(), details.email().trim().toLowerCase(),
+                StringsHelper.clean(details.phone()), details.country().trim(), StringsHelper.clean(details.documentNumber()));
+        guest.setVip(details.vip());
+        guest = guests.save(guest);
+
+        audit.record("GUEST", guest.getId(), "CREATED", actor, "email=" + guest.getEmail() + ", vip=" + details.vip());
         if (sendWelcome)
-            audit.queueEmail(g.getEmail(), "Welcome", "Welcome " + g.getFirstName());
-        return g;
+            audit.queueEmail(guest.getEmail(), "Welcome", "Welcome " + guest.getFirstName());
+        return guest;
     }
 
-    public Guest updateGuest(Long id, String firstName, String lastName, String email, String phone, String country,
-                             String documentNumber, boolean vip, String actor, boolean sendNotice) {
-        Guest g = getGuest(id);
-        failIfAny(validate(firstName, lastName, email, phone, country, id));
+    public Guest updateGuest(Long id, GuestDetails details, String actor, boolean sendNotice) {
+        Guest guest = getGuest(id);
+        Validation.failIfAny(validate(details, id));
 
-        String changes = g.getEmail() + "->" + email;
-        g.setFirstName(firstName.trim());
-        g.setLastName(lastName.trim());
-        g.setEmail(email.trim().toLowerCase());
-        g.setPhone(StringsHelper.clean(phone));
-        g.setCountry(country.trim());
-        g.setDocumentNumber(StringsHelper.clean(documentNumber));
-        g.setVip(vip);
-        guests.save(g);
+        String changes = guest.getEmail() + "->" + details.email();
+        guest.setFirstName(details.firstName().trim());
+        guest.setLastName(details.lastName().trim());
+        guest.setEmail(details.email().trim().toLowerCase());
+        guest.setPhone(StringsHelper.clean(details.phone()));
+        guest.setCountry(details.country().trim());
+        guest.setDocumentNumber(StringsHelper.clean(details.documentNumber()));
+        guest.setVip(details.vip());
+        guests.save(guest);
+
         audit.record("GUEST", id, "UPDATED", actor, changes);
         if (sendNotice)
-            audit.queueEmail(g.getEmail(), "Profile updated", "Your guest profile was updated");
-        return g;
+            audit.queueEmail(guest.getEmail(), "Profile updated", "Your guest profile was updated");
+        return guest;
     }
 
-    public Guest getGuest(Long id){
-        return guests.findById(id).orElseThrow(() -> new IllegalArgumentException("Guest not found"));
-    }
-
-    public List<Guest> allGuests(){
-        return guests.findAllByOrderByLastNameAscFirstNameAsc();
-    }
-
-    public List<String> validate(String firstName, String lastName, String email,
-                                 String phone, String country, Long ownId){
-
+    // ownId is the id of the guest being edited, null if new
+    private List<String> validate(GuestDetails details, Long ownId) {
         List<String> errors = new ArrayList<>();
-        if (firstName == null || firstName.trim().length() < 2)
+        if (details.firstName() == null || details.firstName().trim().length() < 2)
             errors.add("First name must contain at least 2 characters");
-        if (lastName == null || lastName.trim().length() < 2)
+        if (details.lastName() == null || details.lastName().trim().length() < 2)
             errors.add("Last name must contain at least 2 characters");
-        if (email == null || !email.matches(EMAIL_REGEX))
+        if (details.email() == null || !details.email().matches(EMAIL_REGEX))
             errors.add("Valid email is required");
-        if (email != null && isEmailTakenByAnotherGuest(email, ownId))
+        if (details.email() != null && isEmailTakenByAnotherGuest(details.email(), ownId))
             errors.add("Email already registered");
-        if (phone != null && !phone.isBlank() && !phone.matches(PHONE_REGEX))
+        if (details.phone() != null && !details.phone().isBlank() && !details.phone().matches(PHONE_REGEX))
             errors.add("Invalid phone");
-        if (country == null || country.isBlank())
+        if (details.country() == null || details.country().isBlank())
             errors.add("Country is required");
         return errors;
     }
 
-    public boolean isEmailTakenByAnotherGuest(String email, Long ownId){
-        return guests.findByEmailIgnoreCase(email.trim()).filter(existing -> ownId == null ||
-                !ownId.equals(existing.getId())).isPresent();
+    public Guest getGuest(Long id) {
+        return guests.findById(id).orElseThrow(() -> new IllegalArgumentException("Guest not found"));
     }
 
-    public void failIfAny(List<String> errors){
-        if (!errors.isEmpty())
-            throw new IllegalArgumentException(String.join(";", errors));
+    public List<Guest> allGuests() {
+        return guests.findAllByOrderByLastNameAscFirstNameAsc();
+    }
+
+    private boolean isEmailTakenByAnotherGuest(String email, Long ownId) {
+        return guests.findByEmailIgnoreCase(email.trim())
+                .filter(existing -> ownId == null || !ownId.equals(existing.getId())).isPresent();
     }
 
 }
-

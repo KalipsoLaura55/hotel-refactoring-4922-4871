@@ -26,12 +26,12 @@ public class ReservationService {
 	private final AuditLog audit;
 	private final PricingCalculator pricing;
 
-	public ReservationService(RoomService roomService, GuestService guestService, ReservationRepository resRepo,
-							  PaymentService payService, AuditLog audit, PricingCalculator pricing) {
+	public ReservationService(RoomService roomService, GuestService guestService, ReservationRepository reservations, PaymentService paymentService,
+							  AuditLog audit, PricingCalculator pricing) {
 		this.roomService = roomService;
 		this.guestService = guestService;
-		this.reservations = resRepo;
-		this.paymentService = payService;
+		this.reservations = reservations;
+		this.paymentService = paymentService;
 		this.audit = audit;
 		this.pricing = pricing;
 
@@ -90,7 +90,7 @@ public class ReservationService {
 		if (stay.adults() < 1 || stay.guestCount() > room.getCapacity())
 			throw new IllegalArgumentException("Guest count exceeds room capacity");
 
-		return priceFor(room, stay, vip).total();
+		return pricing.calculatePrice(room, stay, vip).total();
 
 	}
 
@@ -108,7 +108,7 @@ public class ReservationService {
 		requireBookable(room, stay.guestCount());
 		requireNoOverlap(stay, null);
 
-		PriceBreakdown price = priceFor(room, stay, guest.isVip());
+		PriceBreakdown price = pricing.calculatePrice(room, stay, guest.isVip());
 		boolean hasDeposit = deposit != null && deposit.compareTo(BigDecimal.ZERO) > 0;
 
 		LocalDateTime now = LocalDateTime.now();
@@ -140,7 +140,7 @@ public class ReservationService {
 		requireBookable(room, stay.guestCount());
 		requireNoOverlap(stay, id);
 
-		PriceBreakdown price = priceFor(room, stay, r.getGuest().isVip());
+		PriceBreakdown price = pricing.calculatePrice(room, stay, r.getGuest().isVip());
 		String changes = describeChanges(r, room, stay, price);
 
 		applyStay(r, room, stay, price);
@@ -167,11 +167,6 @@ public class ReservationService {
 				.anyMatch(x -> ignoredReservationId == null || !x.getId().equals(ignoredReservationId));
 		if (taken)
 			throw new IllegalStateException("Room is not available for these dates");
-	}
-
-	private PriceBreakdown priceFor(Room room, StayDetails stay, boolean vip) {
-		return pricing.calculatePrice(room, stay.checkIn(), stay.checkOut(), stay.guestCount(), stay.breakfast(),
-				stay.parking(), stay.airportTransfer(), stay.promoCode(), vip);
 	}
 
 	private Reservation newReservation(Guest guest, Room room, StayDetails stay, PriceBreakdown price,
@@ -214,31 +209,31 @@ public class ReservationService {
 	public Reservation cancelReservation(Long id, String reason, boolean waiveFee, boolean refund, String actor,
 										 boolean notifyGuest) {
 
-		Reservation r = getReservation(id);
-		requireCancellable(r, reason);
+		Reservation res = getReservation(id);
+		requireCancellable(res, reason);
 
-		BigDecimal fee = waiveFee ? BigDecimal.ZERO : cancellationFee(r);
-		BigDecimal refundAmount = refundDue(r, fee);
+		BigDecimal fee = waiveFee ? BigDecimal.ZERO : cancellationFee(res);
+		BigDecimal refundAmount = refundDue(res, fee);
 		if (refund && refundAmount.compareTo(BigDecimal.ZERO) > 0)
-			paymentService.refundOnCancellation(r, refundAmount);
+			paymentService.refundOnCancellation(res, refundAmount);
 
-		r.setStatus(ReservationStatus.CANCELLED);
-		r.setUpdatedAt(LocalDateTime.now());
-		reservations.save(r);
+		res.setStatus(ReservationStatus.CANCELLED);
+		res.setUpdatedAt(LocalDateTime.now());
+		reservations.save(res);
 
 		audit.record("RESERVATION", id, "CANCELLED", actor,
 				"reason=" + reason.trim() + ", fee=" + fee + ", refund=" + refundAmount);
 		if (notifyGuest)
-			audit.queueEmail(r.getGuest().getEmail(), "Reservation cancelled",
+			audit.queueEmail(res.getGuest().getEmail(), "Reservation cancelled",
 					"Cancellation fee EUR " + fee + ", refund EUR " + refundAmount);
-		return r;
+		return res;
 
 	}
 
-	private void requireCancellable(Reservation res, String reason) {
-		if (res.getStatus() == ReservationStatus.CHECKED_IN || res.getStatus() == ReservationStatus.CHECKED_OUT)
+	private void requireCancellable(Reservation r, String reason) {
+		if (r.getStatus() == ReservationStatus.CHECKED_IN || r.getStatus() == ReservationStatus.CHECKED_OUT)
 			throw new IllegalStateException("Checked-in or completed stay cannot be cancelled");
-		if (res.getStatus() == ReservationStatus.CANCELLED)
+		if (r.getStatus() == ReservationStatus.CANCELLED)
 			throw new IllegalStateException("Reservation is already cancelled");
 		if (reason == null || reason.trim().length() < 5)
 			throw new IllegalArgumentException("Cancellation reason must have at least 5 characters");
@@ -267,18 +262,17 @@ public class ReservationService {
 		return r.getPaidAmount().subtract(fee).max(BigDecimal.ZERO);
 	}
 
-	public Reservation checkIn(Long id, int actualAdults, int actualChildren, String documentNumber,
-							   boolean roomInspected, String notes, String actor, boolean sendWelcome) {
+	public Reservation checkIn(Long id, CheckInDetails details, String actor, boolean sendWelcome) {
 
 		Reservation r = getReservation(id);
-		requireCanCheckIn(r, actualAdults, actualChildren, documentNumber, roomInspected);
+		requireCanCheckIn(r, details);
 
-		startStay(r, actualAdults, actualChildren, documentNumber);
+		startStay(r, details);
 		reservations.save(r);
 		roomService.markRoomDirty(r.getRoom());
 
 		audit.record("RESERVATION", id, "CHECKED_IN", actor,
-				"guests=" + (actualAdults + actualChildren) + ", notes=" + StringsHelper.clean(notes));
+				"guests=" + details.guestCount() + ", notes=" + StringsHelper.clean(details.notes()));
 		if (sendWelcome)
 			audit.queueEmail(r.getGuest().getEmail(), "Welcome",
 					"Welcome to our hotel. Room " + r.getRoom().getNumber());
@@ -286,38 +280,37 @@ public class ReservationService {
 
 	}
 
-	private void requireCanCheckIn(Reservation res, int actualAdults, int actualChildren, String documentNumber,
-								   boolean roomInspected) {
-		if (res.getStatus() != ReservationStatus.CONFIRMED)
+	private void requireCanCheckIn(Reservation r, CheckInDetails details) {
+		if (r.getStatus() != ReservationStatus.CONFIRMED)
 			throw new IllegalStateException("Only confirmed reservations can check in");
-		if (!LocalDate.now().equals(res.getCheckInDate()))
+		if (!LocalDate.now().equals(r.getCheckInDate()))
 			throw new IllegalStateException("Check-in is allowed only on arrival date");
-		if (actualAdults < 1 || actualAdults + actualChildren > res.getRoom().getCapacity())
+		if (details.adults() < 1 || details.guestCount() > r.getRoom().getCapacity())
 			throw new IllegalArgumentException("Invalid guest count");
-		if (documentNumber == null || documentNumber.trim().length() < 5)
+		if (details.documentNumber() == null || details.documentNumber().trim().length() < 5)
 			throw new IllegalArgumentException("Identity document is required");
-		if (!roomInspected || !res.getRoom().isClean())
+		if (!details.roomInspected() || !r.getRoom().isClean())
 			throw new IllegalStateException("Room must be inspected and clean");
 	}
 
-	private void startStay(Reservation res, int actualAdults, int actualChildren, String documentNumber) {
+	private void startStay(Reservation r, CheckInDetails details) {
 		LocalDateTime now = LocalDateTime.now();
-		res.setAdults(actualAdults);
-		res.setChildren(actualChildren);
-		res.getGuest().setDocumentNumber(documentNumber.trim());
-		res.setStatus(ReservationStatus.CHECKED_IN);
-		res.setActualCheckIn(now);
-		res.setUpdatedAt(now);
+		r.setAdults(details.adults());
+		r.setChildren(details.children());
+		r.getGuest().setDocumentNumber(details.documentNumber().trim());
+		r.setStatus(ReservationStatus.CHECKED_IN);
+		r.setActualCheckIn(now);
+		r.setUpdatedAt(now);
 	}
 
-	public Reservation checkOut(Long id, BigDecimal minibar, BigDecimal damages, BigDecimal lateFee,
-								String paymentMethod, String paymentReference, String actor, boolean emailInvoice) {
+	public Reservation checkOut(Long id, ExtraCharges charges, String paymentMethod, String paymentReference,
+								String actor, boolean emailInvoice) {
 
 		Reservation r = getReservation(id);
-		requireCanCheckOut(r, minibar, damages, lateFee);
+		requireCanCheckOut(r, charges);
 
-		BigDecimal charges = minibar.add(damages).add(lateFee);
-		r.setTotalAmount(r.getTotalAmount().add(charges));
+		BigDecimal extra = charges.total();
+		r.setTotalAmount(r.getTotalAmount().add(extra));
 		settleBalance(r, paymentMethod, paymentReference, actor);
 
 		completeStay(r);
@@ -325,7 +318,7 @@ public class ReservationService {
 		roomService.markRoomDirty(r.getRoom());
 
 		audit.record("RESERVATION", id, "CHECKED_OUT", actor,
-				"extra charges=" + charges + ", total=" + r.getTotalAmount());
+				"extra charges=" + extra + ", total=" + r.getTotalAmount());
 		if (emailInvoice)
 			audit.queueEmail(r.getGuest().getEmail(), "Invoice " + r.getCode(),
 					"Total EUR " + r.getTotalAmount() + ", paid EUR " + r.getPaidAmount());
@@ -333,26 +326,25 @@ public class ReservationService {
 
 	}
 
-	private void requireCanCheckOut(Reservation res, BigDecimal minibar, BigDecimal damages, BigDecimal lateFee) {
-		if (res.getStatus() != ReservationStatus.CHECKED_IN)
+	private void requireCanCheckOut(Reservation r, ExtraCharges charges) {
+		if (r.getStatus() != ReservationStatus.CHECKED_IN)
 			throw new IllegalStateException("Only checked-in reservations can check out");
-		if (minibar == null || minibar.signum() < 0 || damages == null || damages.signum() < 0 || lateFee == null
-				|| lateFee.signum() < 0)
+		if (charges == null || !charges.areValid())
 			throw new IllegalArgumentException("Charges cannot be negative");
 	}
 
-	private void settleBalance(Reservation res, String paymentMethod, String paymentReference, String actor) {
-		BigDecimal balance = res.getTotalAmount().subtract(res.getPaidAmount());
+	private void settleBalance(Reservation r, String paymentMethod, String paymentReference, String actor) {
+		BigDecimal balance = r.getTotalAmount().subtract(r.getPaidAmount());
 		if (balance.signum() > 0)
-			paymentService.receivePayment(res, balance, paymentMethod, paymentReference, actor);
+			paymentService.receivePayment(r, balance, paymentMethod, paymentReference, actor);
 	}
 
-	private void completeStay(Reservation res) {
+	private void completeStay(Reservation r) {
 		LocalDateTime now = LocalDateTime.now();
-		res.setStatus(ReservationStatus.CHECKED_OUT);
-		res.setActualCheckOut(now);
-		res.setUpdatedAt(now);
-		recordCompletedStay(res.getGuest(), res.getTotalAmount());
+		r.setStatus(ReservationStatus.CHECKED_OUT);
+		r.setActualCheckOut(now);
+		r.setUpdatedAt(now);
+		recordCompletedStay(r.getGuest(), r.getTotalAmount());
 	}
 
 	private void recordCompletedStay(Guest guest, BigDecimal totalPaid) {
@@ -366,12 +358,10 @@ public class ReservationService {
 
 	public Reservation getReservation(Long id) {
 		return reservations.findById(id).orElseThrow(() -> new IllegalArgumentException("Reservation not found"));
-
 	}
 
 	public List<Reservation> allReservations() {
 		return reservations.findAllByOrderByCheckInDateDesc();
-
 	}
 
 }

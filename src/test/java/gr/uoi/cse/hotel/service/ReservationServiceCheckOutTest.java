@@ -45,7 +45,7 @@ class ReservationServiceCheckOutTest {
     void checkoutCollectsTheOutstandingBalanceIncludingExtraCharges() {
         Reservation r = checkedIn("0");
 
-        manager.checkOut(5L, new BigDecimal("10"), BigDecimal.ZERO, BigDecimal.ZERO, "CARD", "OUT-1", "test", false);
+        manager.checkOut(5L, new ExtraCharges(new BigDecimal("10"), BigDecimal.ZERO, BigDecimal.ZERO), "CARD", "OUT-1", "test", false);
 
         assertEquals(ReservationStatus.CHECKED_OUT, r.getStatus());
         assertEquals(0, r.getTotalAmount().compareTo(new BigDecimal("210")));
@@ -59,7 +59,7 @@ class ReservationServiceCheckOutTest {
     void checkoutOfFullyPaidStayTakesNoPayment() {
         Reservation r = checkedIn("200");
 
-        manager.checkOut(5L, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "CARD", "OUT-1", "test", false);
+        manager.checkOut(5L, new ExtraCharges(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO), "CARD", "OUT-1", "test", false);
 
         assertEquals(ReservationStatus.CHECKED_OUT, r.getStatus());
         verify(payments, never()).save(any());
@@ -69,7 +69,7 @@ class ReservationServiceCheckOutTest {
     void checkoutAwardsOneLoyaltyPointPerFullTenEuroAndCountsTheStay() {
         checkedIn("200");
 
-        manager.checkOut(5L, new BigDecimal("9"), BigDecimal.ZERO, BigDecimal.ZERO, "CARD", "OUT-1", "test", false);
+        manager.checkOut(5L, new ExtraCharges(new BigDecimal("9"), BigDecimal.ZERO, BigDecimal.ZERO), "CARD", "OUT-1", "test", false);
 
         assertEquals(1, guest.getStays());
         assertEquals(20, guest.getLoyaltyPoints());
@@ -81,7 +81,7 @@ class ReservationServiceCheckOutTest {
         guest.setLoyaltyPoints(50);
         checkedIn("200");
 
-        manager.checkOut(5L, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "CARD", "OUT-1", "test", false);
+        manager.checkOut(5L, new ExtraCharges(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO), "CARD", "OUT-1", "test", false);
 
         assertEquals(4, guest.getStays());
         assertEquals(70, guest.getLoyaltyPoints());
@@ -91,7 +91,7 @@ class ReservationServiceCheckOutTest {
     void checkoutMarksRoomAsNeedingCleaning() {
         checkedIn("200");
 
-        manager.checkOut(5L, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "CARD", "OUT-1", "test", false);
+        manager.checkOut(5L, new ExtraCharges(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO), "CARD", "OUT-1", "test", false);
 
         assertFalse(room.isClean());
         verify(rooms).save(room);
@@ -100,7 +100,7 @@ class ReservationServiceCheckOutTest {
     @Test
     void checkoutQueuesInvoiceEmailOnlyWhenRequested() {
         checkedIn("0");
-        manager.checkOut(5L, new BigDecimal("10"), BigDecimal.ZERO, BigDecimal.ZERO, "CARD", "OUT-1", "test", true);
+        manager.checkOut(5L, new ExtraCharges(new BigDecimal("10"), BigDecimal.ZERO, BigDecimal.ZERO), "CARD", "OUT-1", "test", true);
 
         assertEquals(1, audit.queuedEmails().size());
         assertTrue(audit.queuedEmails().get(0).contains("SUBJECT=Invoice RSV-X"));
@@ -111,7 +111,7 @@ class ReservationServiceCheckOutTest {
     void checkoutWithoutInvoiceQueuesNoEmail() {
         checkedIn("200");
 
-        manager.checkOut(5L, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "CARD", "OUT-1", "test", false);
+        manager.checkOut(5L, new ExtraCharges(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO), "CARD", "OUT-1", "test", false);
 
         assertTrue(audit.queuedEmails().isEmpty());
     }
@@ -120,13 +120,11 @@ class ReservationServiceCheckOutTest {
     void negativeOrMissingChargesAreRejectedAndChangeNothing() {
         Reservation r = checkedIn("200");
 
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> manager.checkOut(5L,
-                new BigDecimal("-1"), BigDecimal.ZERO, BigDecimal.ZERO, "CARD", "OUT-1", "test", false));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> manager.checkOut(5L, new ExtraCharges(new BigDecimal("-1"), BigDecimal.ZERO, BigDecimal.ZERO), "CARD", "OUT-1", "test", false));
         assertTrue(e.getMessage().contains("Charges cannot be negative"));
         assertThrows(IllegalArgumentException.class,
-                () -> manager.checkOut(5L, BigDecimal.ZERO, null, BigDecimal.ZERO, "CARD", "OUT-1", "test", false));
-        assertThrows(IllegalArgumentException.class, () -> manager.checkOut(5L, BigDecimal.ZERO, BigDecimal.ZERO,
-                new BigDecimal("-5"), "CARD", "OUT-1", "test", false));
+                () -> manager.checkOut(5L, new ExtraCharges(BigDecimal.ZERO, null, BigDecimal.ZERO), "CARD", "OUT-1", "test", false));
+        assertThrows(IllegalArgumentException.class, () -> manager.checkOut(5L, new ExtraCharges(BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("-5")), "CARD", "OUT-1", "test", false));
 
         assertEquals(ReservationStatus.CHECKED_IN, r.getStatus());
         assertEquals(0, r.getTotalAmount().compareTo(new BigDecimal("200")));
@@ -139,8 +137,7 @@ class ReservationServiceCheckOutTest {
         Reservation r = checkedIn("200");
         r.setStatus(ReservationStatus.CONFIRMED);
 
-        IllegalStateException e = assertThrows(IllegalStateException.class, () -> manager.checkOut(5L,
-                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "CARD", "OUT-1", "test", false));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> manager.checkOut(5L, new ExtraCharges(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO), "CARD", "OUT-1", "test", false));
         assertTrue(e.getMessage().contains("Only checked-in"));
     }
 
