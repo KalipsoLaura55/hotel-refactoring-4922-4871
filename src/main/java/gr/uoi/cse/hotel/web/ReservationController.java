@@ -32,7 +32,8 @@ public class ReservationController {
                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                @RequestParam(defaultValue = "ALL") String source, @RequestParam(defaultValue = "false") boolean unpaidOnly,
                                Model m) {
-        m.addAttribute("reservations", reservationService.searchReservations(query, status, from, to, source, unpaidOnly));
+        ReservationFilter filter = new ReservationFilter(query, status, from, to, source, unpaidOnly);
+        m.addAttribute("reservations", reservationService.searchReservations(filter));
         m.addAttribute("statuses", ReservationStatus.values());
         return "reservations";
 

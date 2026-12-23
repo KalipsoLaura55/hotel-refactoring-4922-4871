@@ -40,58 +40,10 @@ public class ReservationService {
 
 	}
 
-	public List<Reservation> searchReservations(String query, String status, LocalDate from, LocalDate to,
-												String source, boolean unpaidOnly) {
+	public List<Reservation> searchReservations(ReservationFilter filter) {
 
-		Predicate<Reservation> filter = matchesQuery(query).and(hasStatus(status)).and(endsOnOrAfter(from))
-				.and(startsOnOrBefore(to)).and(hasSource(source));
-		if (unpaidOnly)
-			filter = filter.and(isUnpaidAndActive());
-
-		return reservations.findAllByOrderByCheckInDateDesc().stream().filter(filter).toList();
-
-	}
-
-	private Predicate<Reservation> matchesQuery(String query) {
-		if (query == null || query.isBlank())
-			return ANY;
-		String q = query.trim().toLowerCase();
-		return x -> x.getCode().toLowerCase().contains(q) || x.getGuest().getFullName().toLowerCase().contains(q)
-				|| x.getGuest().getEmail().toLowerCase().contains(q)
-				|| x.getRoom().getNumber().toLowerCase().contains(q);
-	}
-
-	private Predicate<Reservation> hasStatus(String status) {
-		if (isUnset(status))
-			return ANY;
-		ReservationStatus wanted = ReservationStatus.valueOf(status);
-		return x -> x.getStatus() == wanted;
-	}
-
-	private Predicate<Reservation> endsOnOrAfter(LocalDate from) {
-		if (from == null)
-			return ANY;
-		return x -> !x.getCheckOutDate().isBefore(from);
-	}
-
-	private Predicate<Reservation> startsOnOrBefore(LocalDate to) {
-		if (to == null)
-			return ANY;
-		return x -> !x.getCheckInDate().isAfter(to);
-	}
-
-	private Predicate<Reservation> hasSource(String source) {
-		if (isUnset(source))
-			return ANY;
-		return x -> source.equalsIgnoreCase(x.getSource());
-	}
-
-	private Predicate<Reservation> isUnpaidAndActive() {
-		return x -> x.getPaymentStatus() != PaymentStatus.PAID && x.getStatus() != ReservationStatus.CANCELLED;
-	}
-
-	private static boolean isUnset(String criterion) {
-		return criterion == null || criterion.isBlank() || criterion.equals(ALL);
+		Predicate<Reservation> matches = filter.toPredicate();
+		return reservations.findAllByOrderByCheckInDateDesc().stream().filter(matches).toList();
 	}
 
 	public BigDecimal quoteReservation(StayDetails stay, boolean vip) {

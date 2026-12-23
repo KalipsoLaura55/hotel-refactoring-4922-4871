@@ -40,91 +40,96 @@ class ReservationServiceSearchTest {
     @Test
     void noFiltersReturnsEverythingInRepositoryOrder() {
         assertEquals(List.of("RSV-A", "RSV-B", "RSV-C", "RSV-D"),
-                codes(manager.searchReservations(null, "ALL", null, null, "ALL", false)));
+                codes(search(null, "ALL", null, null, "ALL", false)));
     }
 
     @Test
     void blankCriteriaAreTreatedAsNoFilter() {
         assertEquals(List.of("RSV-A", "RSV-B", "RSV-C", "RSV-D"),
-                codes(manager.searchReservations("   ", "", null, null, " ", false)));
+                codes(search("   ", "", null, null, " ", false)));
     }
 
     @Test
     void queryMatchesCodeIgnoringCase() {
-        assertEquals(List.of("RSV-B"), codes(manager.searchReservations("rsv-b", "ALL", null, null, "ALL", false)));
+        assertEquals(List.of("RSV-B"), codes(search("rsv-b", "ALL", null, null, "ALL", false)));
     }
 
     @Test
     void queryMatchesGuestName() {
-        assertEquals(List.of("RSV-C"), codes(manager.searchReservations("lopez", "ALL", null, null, "ALL", false)));
+        assertEquals(List.of("RSV-C"), codes(search("lopez", "ALL", null, null, "ALL", false)));
     }
 
     @Test
     void queryMatchesGuestEmail() {
         assertEquals(List.of("RSV-B", "RSV-D"),
-                codes(manager.searchReservations("john@", "ALL", null, null, "ALL", false)));
+                codes(search("john@", "ALL", null, null, "ALL", false)));
     }
 
     @Test
     void queryMatchesRoomNumber() {
         assertEquals(List.of("RSV-B", "RSV-C"),
-                codes(manager.searchReservations("202", "ALL", null, null, "ALL", false)));
+                codes(search("202", "ALL", null, null, "ALL", false)));
     }
 
     @Test
     void queryIsTrimmed() {
-        assertEquals(List.of("RSV-B"), codes(manager.searchReservations("  RSV-B  ", "ALL", null, null, "ALL", false)));
+        assertEquals(List.of("RSV-B"), codes(search("  RSV-B  ", "ALL", null, null, "ALL", false)));
     }
 
     @Test
     void statusFilterKeepsOnlyThatStatus() {
-        assertEquals(List.of("RSV-A"), codes(manager.searchReservations(null, "CONFIRMED", null, null, "ALL", false)));
+        assertEquals(List.of("RSV-A"), codes(search(null, "CONFIRMED", null, null, "ALL", false)));
     }
 
     @Test
     void unknownStatusIsRejected() {
         assertThrows(IllegalArgumentException.class,
-                () -> manager.searchReservations(null, "NOPE", null, null, "ALL", false));
+                () -> search(null, "NOPE", null, null, "ALL", false));
     }
 
     @Test
     void fromDateKeepsStaysEndingOnOrAfterIt() {
         assertEquals(List.of("RSV-B", "RSV-C", "RSV-D"),
-                codes(manager.searchReservations(null, "ALL", LocalDate.of(2027, 1, 22), null, "ALL", false)));
+                codes(search(null, "ALL", LocalDate.of(2027, 1, 22), null, "ALL", false)));
     }
 
     @Test
     void toDateKeepsStaysStartingOnOrBeforeIt() {
         assertEquals(List.of("RSV-A", "RSV-B"),
-                codes(manager.searchReservations(null, "ALL", null, LocalDate.of(2027, 1, 20), "ALL", false)));
+                codes(search(null, "ALL", null, LocalDate.of(2027, 1, 20), "ALL", false)));
     }
 
     @Test
     void dateRangeKeepsStaysOverlappingIt() {
-        assertEquals(List.of("RSV-A", "RSV-B"), codes(manager.searchReservations(null, "ALL",
+        assertEquals(List.of("RSV-A", "RSV-B"), codes(search(null, "ALL",
                 LocalDate.of(2027, 1, 11), LocalDate.of(2027, 1, 21), "ALL", false)));
     }
 
     @Test
     void sourceFilterIgnoresCase() {
-        assertEquals(List.of("RSV-B"), codes(manager.searchReservations(null, "ALL", null, null, "phone", false)));
+        assertEquals(List.of("RSV-B"), codes(search(null, "ALL", null, null, "phone", false)));
     }
 
     @Test
     void unpaidOnlyExcludesPaidAndCancelledReservations() {
         assertEquals(List.of("RSV-C", "RSV-D"),
-                codes(manager.searchReservations(null, "ALL", null, null, "ALL", true)));
+                codes(search(null, "ALL", null, null, "ALL", true)));
     }
 
     @Test
     void filtersCombine() {
-        assertEquals(List.of("RSV-C"), codes(manager.searchReservations("maria", "ALL", null, null, "ALL", true)));
-        assertEquals(List.of("RSV-D"), codes(manager.searchReservations("john", "PENDING", null, null, "DIRECT", true)));
+        assertEquals(List.of("RSV-C"), codes(search("maria", "ALL", null, null, "ALL", true)));
+        assertEquals(List.of("RSV-D"), codes(search("john", "PENDING", null, null, "DIRECT", true)));
     }
 
     @Test
     void noMatchReturnsEmptyList() {
-        assertTrue(manager.searchReservations("nobody", "ALL", null, null, "ALL", false).isEmpty());
+        assertTrue(search("nobody", "ALL", null, null, "ALL", false).isEmpty());
+    }
+
+    private List<Reservation> search(String query, String status, LocalDate from, LocalDate to, String source,
+                                     boolean unpaidOnly) {
+        return manager.searchReservations(new ReservationFilter(query, status, from, to, source, unpaidOnly));
     }
 
     private static List<String> codes(List<Reservation> result) {
