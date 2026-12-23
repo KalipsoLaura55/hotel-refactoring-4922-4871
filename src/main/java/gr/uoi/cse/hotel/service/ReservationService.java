@@ -11,12 +11,15 @@ import java.math.*;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.function.Predicate;
 
 @Service
 @Transactional
 public class ReservationService {
 
 	private static final DateTimeFormatter CODE_TIME = DateTimeFormatter.ofPattern("yyMMddHHmmss");
+	private static final String ALL = "ALL";
+	private static final Predicate<Reservation> ANY = x -> true;
 
 	private final RoomService roomService;
 	private final GuestService guestService;
@@ -40,41 +43,55 @@ public class ReservationService {
 	public List<Reservation> searchReservations(String query, String status, LocalDate from, LocalDate to,
 												String source, boolean unpaidOnly) {
 
-		List<Reservation> result = new ArrayList<>(reservations.findAllByOrderByCheckInDateDesc());
-
-		if (query != null && !query.isBlank()) {
-			String q = query.trim().toLowerCase();
-			result = result.stream()
-					.filter(x -> x.getCode().toLowerCase().contains(q)
-							|| x.getGuest().getFullName().toLowerCase().contains(q)
-							|| x.getGuest().getEmail().toLowerCase().contains(q)
-							|| x.getRoom().getNumber().toLowerCase().contains(q))
-					.toList();
-
-		}
-
-		if (status != null && !status.isBlank() && !status.equals("ALL")) {
-			ReservationStatus s = ReservationStatus.valueOf(status);
-			result = result.stream().filter(x -> x.getStatus() == s).toList();
-
-		}
-
-		if (from != null)
-			result = result.stream().filter(x -> !x.getCheckOutDate().isBefore(from)).toList();
-
-		if (to != null)
-			result = result.stream().filter(x -> !x.getCheckInDate().isAfter(to)).toList();
-
-		if (source != null && !source.isBlank() && !source.equals("ALL"))
-			result = result.stream().filter(x -> source.equalsIgnoreCase(x.getSource())).toList();
-
+		Predicate<Reservation> filter = matchesQuery(query).and(hasStatus(status)).and(endsOnOrAfter(from))
+				.and(startsOnOrBefore(to)).and(hasSource(source));
 		if (unpaidOnly)
-			result = result.stream().filter(
-							x -> x.getPaymentStatus() != PaymentStatus.PAID && x.getStatus() != ReservationStatus.CANCELLED)
-					.toList();
+			filter = filter.and(isUnpaidAndActive());
 
-		return result;
+		return reservations.findAllByOrderByCheckInDateDesc().stream().filter(filter).toList();
 
+	}
+
+	private Predicate<Reservation> matchesQuery(String query) {
+		if (query == null || query.isBlank())
+			return ANY;
+		String q = query.trim().toLowerCase();
+		return x -> x.getCode().toLowerCase().contains(q) || x.getGuest().getFullName().toLowerCase().contains(q)
+				|| x.getGuest().getEmail().toLowerCase().contains(q)
+				|| x.getRoom().getNumber().toLowerCase().contains(q);
+	}
+
+	private Predicate<Reservation> hasStatus(String status) {
+		if (isUnset(status))
+			return ANY;
+		ReservationStatus wanted = ReservationStatus.valueOf(status);
+		return x -> x.getStatus() == wanted;
+	}
+
+	private Predicate<Reservation> endsOnOrAfter(LocalDate from) {
+		if (from == null)
+			return ANY;
+		return x -> !x.getCheckOutDate().isBefore(from);
+	}
+
+	private Predicate<Reservation> startsOnOrBefore(LocalDate to) {
+		if (to == null)
+			return ANY;
+		return x -> !x.getCheckInDate().isAfter(to);
+	}
+
+	private Predicate<Reservation> hasSource(String source) {
+		if (isUnset(source))
+			return ANY;
+		return x -> source.equalsIgnoreCase(x.getSource());
+	}
+
+	private Predicate<Reservation> isUnpaidAndActive() {
+		return x -> x.getPaymentStatus() != PaymentStatus.PAID && x.getStatus() != ReservationStatus.CANCELLED;
+	}
+
+	private static boolean isUnset(String criterion) {
+		return criterion == null || criterion.isBlank() || criterion.equals(ALL);
 	}
 
 	public BigDecimal quoteReservation(StayDetails stay, boolean vip) {
