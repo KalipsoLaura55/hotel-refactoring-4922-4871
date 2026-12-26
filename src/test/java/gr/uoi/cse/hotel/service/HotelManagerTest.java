@@ -20,11 +20,13 @@ class HotelManagerTest {
 	ReservationService manager;
 	PricingCalculator pricing = new PricingCalculator();
 	AuditLog audit;
+
 	PaymentService paymentService;
 	ReportService reportService;
 	RoomService roomService;
 	GuestService guestService;
 	StayService stayService;
+	CancellationService cancellationService;
 
 	Room room;
 	Guest guest;
@@ -38,6 +40,7 @@ class HotelManagerTest {
 		reportService = new ReportService(reservations, audit);
 		manager = new ReservationService(roomService, guestService, reservations, paymentService, audit, pricing);
 		stayService = new StayService(manager, reservations, roomService, guestService, paymentService, audit);
+		cancellationService = new CancellationService(manager, reservations, paymentService, audit);
 		room = new Room("102", RoomType.DOUBLE, 2, new BigDecimal("100"));
 		guest = new Guest("Maria", "Doe", "maria@example.com", "6900000000", "Greece", "AA123");
 		when(rooms.findById(1L)).thenReturn(Optional.of(room));
@@ -144,7 +147,7 @@ class HotelManagerTest {
 		Reservation r = reservation(ReservationStatus.CHECKED_IN, new BigDecimal("200"));
 		when(reservations.findById(5L)).thenReturn(Optional.of(r));
 		assertThrows(IllegalStateException.class,
-				() -> manager.cancelReservation(5L, "changed plans", false, true, "test", false));
+				() -> cancellationService.cancelReservation(5L, "changed plans", false, true, "test", false));
 
 	}
 
@@ -153,7 +156,7 @@ class HotelManagerTest {
 		Reservation r = reservation(ReservationStatus.CONFIRMED, new BigDecimal("200"));
 		when(reservations.findById(5L)).thenReturn(Optional.of(r));
 		assertThrows(IllegalArgumentException.class,
-				() -> manager.cancelReservation(5L, "no", false, true, "test", false));
+				() -> cancellationService.cancelReservation(5L, "no", false, true, "test", false));
 
 	}
 

@@ -9,7 +9,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-class ReservationServiceCancellationTest {
+class CancellationServiceTest {
 
     RoomRepository rooms = mock(RoomRepository.class);
     GuestRepository guests = mock(GuestRepository.class);
@@ -23,6 +23,7 @@ class ReservationServiceCancellationTest {
     PaymentService paymentService;
     PricingCalculator pricing = new PricingCalculator();
     ReservationService manager;
+    CancellationService cancellationService;
 
     Room room;
     Guest guest;
@@ -34,6 +35,7 @@ class ReservationServiceCancellationTest {
         guestService = new GuestService(guests, audit);
         paymentService = new PaymentService(payments, reservations, audit);
         manager = new ReservationService(roomService, guestService, reservations, paymentService, audit, pricing);
+        cancellationService = new CancellationService(manager, reservations, paymentService, audit);
 
         room = new Room("102", RoomType.DOUBLE, 2, new BigDecimal("100"));
         guest = new Guest("Maria", "Doe", "maria@example.com", "6900000000", "Greece", "AA123");
@@ -41,11 +43,13 @@ class ReservationServiceCancellationTest {
         when(payments.save(any())).thenAnswer(x -> x.getArgument(0));
     }
 
+
+
     @Test
     void cancellingSevenOrMoreDaysAheadIsFreeAndRefundsEverything() {
         Reservation r = cancellable(10, "250");
 
-        manager.cancelReservation(5L, "changed plans", false, true, "test", false);
+        cancellationService.cancelReservation(5L, "changed plans", false, true, "test", false);
 
         assertEquals(ReservationStatus.CANCELLED, r.getStatus());
         assertEquals(0, r.getPaidAmount().compareTo(BigDecimal.ZERO));
@@ -58,7 +62,7 @@ class ReservationServiceCancellationTest {
     void exactlySevenDaysAheadIsStillFree() {
         cancellable(7, "250");
 
-        manager.cancelReservation(5L, "changed plans", false, true, "test", true);
+        cancellationService.cancelReservation(5L, "changed plans", false, true, "test", true);
 
         assertTrue(audit.queuedEmails().get(0).contains("fee EUR 0, refund EUR 250"));
     }
@@ -67,7 +71,7 @@ class ReservationServiceCancellationTest {
     void exactlyThreeDaysAheadChargesOneAverageNight() {
         cancellable(3, "250");
 
-        manager.cancelReservation(5L, "changed plans", false, true, "test", true);
+        cancellationService.cancelReservation(5L, "changed plans", false, true, "test", true);
 
         assertTrue(audit.queuedEmails().get(0).contains("fee EUR 100.00, refund EUR 150.00"));
     }
@@ -76,7 +80,7 @@ class ReservationServiceCancellationTest {
     void fiveDaysAheadChargesOneAverageNightAndRefundsTheRest() {
         Reservation r = cancellable(5, "250");
 
-        manager.cancelReservation(5L, "changed plans", false, true, "test", true);
+        cancellationService.cancelReservation(5L, "changed plans", false, true, "test", true);
 
         assertEquals(0, r.getPaidAmount().compareTo(new BigDecimal("100")));
         assertEquals(1, audit.queuedEmails().size());
@@ -87,7 +91,7 @@ class ReservationServiceCancellationTest {
     void twoDaysAheadChargesHalfTheTotal() {
         Reservation r = cancellable(2, "250");
 
-        manager.cancelReservation(5L, "changed plans", false, true, "test", false);
+        cancellationService.cancelReservation(5L, "changed plans", false, true, "test", false);
 
         assertEquals(0, r.getPaidAmount().compareTo(new BigDecimal("125")));
         assertEquals(PaymentStatus.REFUNDED, r.getPaymentStatus());
@@ -97,7 +101,7 @@ class ReservationServiceCancellationTest {
     void cancellingOnArrivalDayKeepsEverythingPaid() {
         Reservation r = cancellable(0, "250");
 
-        manager.cancelReservation(5L, "changed plans", false, true, "test", false);
+        cancellationService.cancelReservation(5L, "changed plans", false, true, "test", false);
 
         assertEquals(ReservationStatus.CANCELLED, r.getStatus());
         assertEquals(0, r.getPaidAmount().compareTo(new BigDecimal("250")));
@@ -109,7 +113,7 @@ class ReservationServiceCancellationTest {
     void waivedFeeRefundsEverythingEvenOnArrivalDay() {
         Reservation r = cancellable(0, "250");
 
-        manager.cancelReservation(5L, "changed plans", true, true, "test", false);
+        cancellationService.cancelReservation(5L, "changed plans", true, true, "test", false);
 
         assertEquals(0, r.getPaidAmount().compareTo(BigDecimal.ZERO));
         assertEquals(PaymentStatus.REFUNDED, r.getPaymentStatus());
@@ -119,7 +123,7 @@ class ReservationServiceCancellationTest {
     void refundIsSkippedWhenNotRequested() {
         Reservation r = cancellable(10, "250");
 
-        manager.cancelReservation(5L, "changed plans", false, false, "test", false);
+        cancellationService.cancelReservation(5L, "changed plans", false, false, "test", false);
 
         assertEquals(ReservationStatus.CANCELLED, r.getStatus());
         assertEquals(0, r.getPaidAmount().compareTo(new BigDecimal("250")));
@@ -130,7 +134,7 @@ class ReservationServiceCancellationTest {
     void nothingIsRefundedWhenFeeExceedsAmountPaid() {
         Reservation r = cancellable(2, "100");
 
-        manager.cancelReservation(5L, "changed plans", false, true, "test", false);
+        cancellationService.cancelReservation(5L, "changed plans", false, true, "test", false);
 
         assertEquals(0, r.getPaidAmount().compareTo(new BigDecimal("100")));
         verify(payments, never()).save(any());
@@ -140,7 +144,7 @@ class ReservationServiceCancellationTest {
     void nothingIsRefundedWhenNothingWasPaid() {
         Reservation r = cancellable(10, "0");
 
-        manager.cancelReservation(5L, "changed plans", false, true, "test", false);
+        cancellationService.cancelReservation(5L, "changed plans", false, true, "test", false);
 
         assertEquals(ReservationStatus.CANCELLED, r.getStatus());
         verify(payments, never()).save(any());
@@ -152,11 +156,10 @@ class ReservationServiceCancellationTest {
         r.setStatus(ReservationStatus.CANCELLED);
 
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> manager.cancelReservation(5L, "changed plans", false, true, "test", false));
+                () -> cancellationService.cancelReservation(5L, "changed plans", false, true, "test", false));
         assertTrue(e.getMessage().contains("already cancelled"));
     }
 
-    /** A confirmed 2-night reservation arriving in the given number of days, registered as id 5. */
     private Reservation cancellable(int daysUntilArrival, String paid) {
         Reservation r = new Reservation();
         r.setGuest(guest);

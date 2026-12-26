@@ -14,12 +14,16 @@ import java.time.LocalDate;
 public class ReservationController {
 
     private final ReservationService reservationService;
+    private final CancellationService cancellationService;
     private final PaymentService paymentService;
     private final RoomService roomService;
     private final GuestService guestService;
 
-    public ReservationController(ReservationService reservationService, PaymentService paymentService, RoomService roomService, GuestService guestService) {
+
+    public ReservationController(ReservationService reservationService, CancellationService cancellationService,
+                                 PaymentService paymentService, RoomService roomService, GuestService guestService) {
         this.reservationService = reservationService;
+        this.cancellationService = cancellationService;
         this.paymentService = paymentService;
         this.roomService = roomService;
         this.guestService = guestService;
@@ -120,7 +124,7 @@ public class ReservationController {
                          @RequestParam(defaultValue = "reception") String actor,
                          @RequestParam(defaultValue = "true") boolean notifyGuest, RedirectAttributes f) {
         try {
-            reservationService.cancelReservation(id, reason, waiveFee, refund, actor, notifyGuest);
+            cancellationService.cancelReservation(id, reason, waiveFee, refund, actor, notifyGuest);
             f.addFlashAttribute("message", "Reservation cancelled");
 
         } catch (RuntimeException e) {
