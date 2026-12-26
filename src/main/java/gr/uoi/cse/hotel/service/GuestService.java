@@ -5,6 +5,7 @@ import gr.uoi.cse.hotel.repository.GuestRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -86,6 +87,15 @@ public class GuestService {
     private boolean isEmailTakenByAnotherGuest(String email, Long ownId) {
         return guests.findByEmailIgnoreCase(email.trim())
                 .filter(existing -> ownId == null || !ownId.equals(existing.getId())).isPresent();
+    }
+
+    public void recordCompletedStay(Guest guest, BigDecimal totalPaid) {
+        guest.setStays(guest.getStays() + 1);
+        guest.setLoyaltyPoints(guest.getLoyaltyPoints() + loyaltyPointsFor(totalPaid));
+    }
+
+    private int loyaltyPointsFor(BigDecimal total) {
+        return total.intValue() / 10;
     }
 
 }

@@ -24,6 +24,7 @@ class HotelManagerTest {
 	ReportService reportService;
 	RoomService roomService;
 	GuestService guestService;
+	StayService stayService;
 
 	Room room;
 	Guest guest;
@@ -36,6 +37,7 @@ class HotelManagerTest {
 		paymentService = new PaymentService(payments, reservations, audit);
 		reportService = new ReportService(reservations, audit);
 		manager = new ReservationService(roomService, guestService, reservations, paymentService, audit, pricing);
+		stayService = new StayService(manager, reservations, roomService, guestService, paymentService, audit);
 		room = new Room("102", RoomType.DOUBLE, 2, new BigDecimal("100"));
 		guest = new Guest("Maria", "Doe", "maria@example.com", "6900000000", "Greece", "AA123");
 		when(rooms.findById(1L)).thenReturn(Optional.of(room));
@@ -161,7 +163,7 @@ class HotelManagerTest {
 		r.setPaidAmount(new BigDecimal("200"));
 		r.setPaymentStatus(PaymentStatus.PAID);
 		when(reservations.findById(5L)).thenReturn(Optional.of(r));
-		manager.checkOut(5L, new ExtraCharges(new BigDecimal("10"), BigDecimal.ZERO, new BigDecimal("5")), "CARD",
+		stayService.checkOut(5L, new ExtraCharges(new BigDecimal("10"), BigDecimal.ZERO, new BigDecimal("5")), "CARD",
 				"OUT-1", "test", false);
 		assertEquals(new BigDecimal("215"), r.getTotalAmount());
 		assertEquals(ReservationStatus.CHECKED_OUT, r.getStatus());

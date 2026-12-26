@@ -131,44 +131,6 @@ public class ReservationController {
 
     }
 
-    @PostMapping("/reservations/{id}/check-in")
-    public String checkIn(@PathVariable Long id, @RequestParam int actualAdults,
-                          @RequestParam(defaultValue = "0") int actualChildren, @RequestParam String documentNumber,
-                          @RequestParam(defaultValue = "false") boolean roomInspected, @RequestParam(required = false) String notes,
-                          @RequestParam(defaultValue = "reception") String actor,
-                          @RequestParam(defaultValue = "true") boolean sendWelcome, RedirectAttributes f) {
-        try {
-            CheckInDetails details = new CheckInDetails(actualAdults, actualChildren, documentNumber, roomInspected, notes);
-            reservationService.checkIn(id, details, actor, sendWelcome);
-            f.addFlashAttribute("message", "Guest checked in");
-
-        } catch (RuntimeException e) {
-            f.addFlashAttribute("error", e.getMessage());
-
-        }
-        return "redirect:/reservations/" + id;
-
-    }
-
-    @PostMapping("/reservations/{id}/check-out")
-    public String checkOut(@PathVariable Long id, @RequestParam(defaultValue = "0") BigDecimal minibar,
-                           @RequestParam(defaultValue = "0") BigDecimal damages, @RequestParam(defaultValue = "0") BigDecimal lateFee,
-                           @RequestParam(defaultValue = "CARD") String paymentMethod, @RequestParam String paymentReference,
-                           @RequestParam(defaultValue = "reception") String actor,
-                           @RequestParam(defaultValue = "true") boolean emailInvoice, RedirectAttributes f) {
-        try {
-            ExtraCharges charges = new ExtraCharges(minibar, damages, lateFee);
-            reservationService.checkOut(id, charges, paymentMethod, paymentReference, actor, emailInvoice);
-            f.addFlashAttribute("message", "Guest checked out");
-
-        } catch (RuntimeException e) {
-            f.addFlashAttribute("error", e.getMessage());
-
-        }
-        return "redirect:/reservations/" + id;
-
-    }
-
     @PostMapping("/reservations/{id}/payments")
     public String payment(@PathVariable Long id, @RequestParam BigDecimal amount, @RequestParam String method,
                           @RequestParam String reference, @RequestParam(defaultValue = "reception") String actor,

@@ -4,6 +4,7 @@ import gr.uoi.cse.hotel.model.*;
 import gr.uoi.cse.hotel.repository.*;
 import org.junit.jupiter.api.*;
 import java.util.*;
+import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -171,6 +172,58 @@ class GuestServiceTest {
                 () -> service.updateGuest(99L, details("M", "", "bad", "x", null), "test", false));
 
         assertEquals("Guest not found", e.getMessage());
+    }
+
+    // ---- recordCompletedStay ----
+
+    @Test
+    void completedStayCountsTheStayAndAwardsOnePointPerFullTenEuro() {
+        Guest g = new Guest("Maria", "Doe", "maria@example.com", null, "Greece", null);
+
+        service.recordCompletedStay(g, new BigDecimal("215"));
+
+        assertEquals(1, g.getStays());
+        assertEquals(21, g.getLoyaltyPoints());
+    }
+
+    @Test
+    void exactlyTenEuroEarnsOnePoint() {
+        Guest g = new Guest("Maria", "Doe", "maria@example.com", null, "Greece", null);
+
+        service.recordCompletedStay(g, new BigDecimal("10"));
+
+        assertEquals(1, g.getLoyaltyPoints());
+    }
+
+    @Test
+    void lessThanTenEuroEarnsNoPointsButStillCountsTheStay() {
+        Guest g = new Guest("Maria", "Doe", "maria@example.com", null, "Greece", null);
+
+        service.recordCompletedStay(g, new BigDecimal("9.99"));
+
+        assertEquals(1, g.getStays());
+        assertEquals(0, g.getLoyaltyPoints());
+    }
+
+    @Test
+    void fractionsOfTenEuroAreRoundedDown() {
+        Guest g = new Guest("Maria", "Doe", "maria@example.com", null, "Greece", null);
+
+        service.recordCompletedStay(g, new BigDecimal("19.99"));
+
+        assertEquals(1, g.getLoyaltyPoints());
+    }
+
+    @Test
+    void completedStayAddsToExistingStaysAndPoints() {
+        Guest g = new Guest("Maria", "Doe", "maria@example.com", null, "Greece", null);
+        g.setStays(3);
+        g.setLoyaltyPoints(50);
+
+        service.recordCompletedStay(g, new BigDecimal("200"));
+
+        assertEquals(4, g.getStays());
+        assertEquals(70, g.getLoyaltyPoints());
     }
 
     // ---- getGuest ----
