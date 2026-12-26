@@ -34,7 +34,7 @@ class StayServiceTest {
         roomService = new RoomService(rooms, audit);
         guestService = new GuestService(guests, audit);
         paymentService = new PaymentService(payments, reservations, audit);
-        reservationService = new ReservationService(roomService, guestService, reservations, paymentService, audit,
+        reservationService = new ReservationService(reservations, roomService, guestService, paymentService, audit,
                 pricing);
         stayService = new StayService(reservationService, reservations, roomService, guestService, paymentService,
                 audit);

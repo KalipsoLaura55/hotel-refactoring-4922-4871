@@ -3,6 +3,7 @@ package gr.uoi.cse.hotel.service;
 import gr.uoi.cse.hotel.model.*;
 import gr.uoi.cse.hotel.repository.*;
 import org.junit.jupiter.api.*;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
@@ -22,7 +23,7 @@ class CancellationServiceTest {
     GuestService guestService;
     PaymentService paymentService;
     PricingCalculator pricing = new PricingCalculator();
-    ReservationService manager;
+    ReservationService reservationService;
     CancellationService cancellationService;
 
     Room room;
@@ -34,8 +35,8 @@ class CancellationServiceTest {
         roomService = new RoomService(rooms, audit);
         guestService = new GuestService(guests, audit);
         paymentService = new PaymentService(payments, reservations, audit);
-        manager = new ReservationService(roomService, guestService, reservations, paymentService, audit, pricing);
-        cancellationService = new CancellationService(manager, reservations, paymentService, audit);
+        reservationService = new ReservationService(reservations, roomService, guestService, paymentService, audit, pricing);
+        cancellationService = new CancellationService(reservationService, reservations, paymentService, audit);
 
         room = new Room("102", RoomType.DOUBLE, 2, new BigDecimal("100"));
         guest = new Guest("Maria", "Doe", "maria@example.com", "6900000000", "Greece", "AA123");
@@ -158,6 +159,54 @@ class CancellationServiceTest {
         IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> cancellationService.cancelReservation(5L, "changed plans", false, true, "test", false));
         assertTrue(e.getMessage().contains("already cancelled"));
+    }
+
+    @Test
+    void cannotCancelCheckedInStay() {
+        Reservation r = reservation(ReservationStatus.CHECKED_IN, new BigDecimal("200"));
+        when(reservations.findById(5L)).thenReturn(Optional.of(r));
+        assertThrows(IllegalStateException.class,
+                () -> cancellationService.cancelReservation(5L, "changed plans", false, true, "test", false));
+    }
+
+    @Test
+    void cancellationRequiresMeaningfulReason() {
+        Reservation r = reservation(ReservationStatus.CONFIRMED, new BigDecimal("200"));
+        when(reservations.findById(5L)).thenReturn(Optional.of(r));
+        assertThrows(IllegalArgumentException.class,
+                () -> cancellationService.cancelReservation(5L, "no", false, true, "test", false));
+
+    }
+
+    @Test
+    void reasonNeedsAtLeastFiveCharactersAfterTrimming() {
+        Reservation r = cancellable(10, "250");
+
+        for (String tooShort : new String[] { null, "", "no", "  abcd  " }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> cancellationService.cancelReservation(5L, tooShort, false, true, "test", false));
+            assertTrue(e.getMessage().contains("at least 5 characters"));
+        }
+        assertEquals(ReservationStatus.CONFIRMED, r.getStatus());
+        verify(reservations, never()).save(any());
+    }
+
+    // ----- helpers -----
+
+    private Reservation reservation(ReservationStatus status, BigDecimal total) {
+        Reservation r = new Reservation();
+        r.setGuest(guest);
+        r.setRoom(room);
+        r.setCode("RSV-X");
+        r.setStatus(status);
+        r.setPaymentStatus(PaymentStatus.UNPAID);
+        r.setPaidAmount(BigDecimal.ZERO);
+        r.setTotalAmount(total);
+        r.setRoomAmount(total);
+        r.setCheckInDate(LocalDate.now().plusDays(10));
+        r.setCheckOutDate(LocalDate.now().plusDays(12));
+        return r;
+
     }
 
     private Reservation cancellable(int daysUntilArrival, String paid) {

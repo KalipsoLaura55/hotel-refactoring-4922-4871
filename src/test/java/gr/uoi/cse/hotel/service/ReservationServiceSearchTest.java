@@ -3,6 +3,7 @@ package gr.uoi.cse.hotel.service;
 import gr.uoi.cse.hotel.model.*;
 import gr.uoi.cse.hotel.repository.*;
 import org.junit.jupiter.api.*;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
@@ -12,11 +13,11 @@ import static org.mockito.Mockito.*;
 class ReservationServiceSearchTest {
 
     ReservationRepository reservations = mock(ReservationRepository.class);
-    ReservationService manager;
+    ReservationService reservationService;
 
     @BeforeEach
     void setup() {
-        manager = new ReservationService(mock(RoomService.class), mock(GuestService.class), reservations,
+        reservationService = new ReservationService(reservations, mock(RoomService.class), mock(GuestService.class),
                 mock(PaymentService.class), mock(AuditLog.class), new PricingCalculator());
 
         Guest maria = new Guest("Maria", "Doe", "maria@example.com", null, "Greece", null);
@@ -129,7 +130,7 @@ class ReservationServiceSearchTest {
 
     private List<Reservation> search(String query, String status, LocalDate from, LocalDate to, String source,
                                      boolean unpaidOnly) {
-        return manager.searchReservations(new ReservationFilter(query, status, from, to, source, unpaidOnly));
+        return reservationService.searchReservations(new ReservationFilter(query, status, from, to, source, unpaidOnly));
     }
 
     private static List<String> codes(List<Reservation> result) {

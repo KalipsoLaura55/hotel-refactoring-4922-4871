@@ -29,11 +29,11 @@ public class ReservationService {
 	private final AuditLog audit;
 	private final PricingCalculator pricing;
 
-	public ReservationService(RoomService roomService, GuestService guestService, ReservationRepository reservations, PaymentService paymentService,
+	public ReservationService(ReservationRepository reservations, RoomService roomService,GuestService guestService, PaymentService paymentService,
 							  AuditLog audit, PricingCalculator pricing) {
+		this.reservations = reservations;
 		this.roomService = roomService;
 		this.guestService = guestService;
-		this.reservations = reservations;
 		this.paymentService = paymentService;
 		this.audit = audit;
 		this.pricing = pricing;
